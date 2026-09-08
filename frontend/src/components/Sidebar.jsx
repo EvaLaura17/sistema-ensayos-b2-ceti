@@ -1,10 +1,12 @@
-import { LayoutDashboard, FileText, Users, LogOut, GraduationCap, PenTool, History, BookOpen } from "lucide-react";
+import { LayoutDashboard, FileText, Users, LogOut, GraduationCap, PenTool, History, BookOpen, FolderCheck } from "lucide-react";
 import { useContext } from "react";
 import { AuthContext } from "../context/AuthContext";
+import { LanguageContext } from "../context/LanguageContext";
 import { useNavigate } from "react-router-dom";
 
-export default function Sidebar({ activeTab, setActiveTab }) {
+export default function Sidebar({ activeTab, setActiveTab, isOpen = true }) {
   const { user, logout } = useContext(AuthContext);
+  const { t } = useContext(LanguageContext);
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -17,73 +19,79 @@ export default function Sidebar({ activeTab, setActiveTab }) {
   const docenteMenuItems = [
     {
       id: "dashboard",
-      label: "Dashboard",
+      label: t("sidebar_dashboard"),
       icon: LayoutDashboard,
-      description: "Métricas y vista general"
+      description: t("sidebar_dashboard_desc")
     },
     {
       id: "consignas",
-      label: "Consignas",
+      label: t("sidebar_consignas"),
       icon: FileText,
-      description: "Temas de redacción"
+      description: t("sidebar_consignas_desc")
     },
     {
       id: "estudiantes",
-      label: "Estudiantes / Grupos",
+      label: t("sidebar_estudiantes"),
       icon: Users,
-      description: "Paralelos y alumnos",
-      badge: "B2"
+      description: t("sidebar_estudiantes_desc")
+    },
+    {
+      id: "entregas",
+      label: t("sidebar_entregas"),
+      icon: FolderCheck,
+      description: t("sidebar_entregas_desc")
     }
   ];
 
   const estudianteMenuItems = [
     {
       id: "dashboard",
-      label: "Dashboard",
+      label: t("sidebar_dashboard"),
       icon: LayoutDashboard,
-      description: "Mi progreso y tareas"
+      description: t("sidebar_dashboard_desc")
     },
     {
       id: "consignas",
-      label: "Mis Consignas",
+      label: t("sidebar_my_consignas"),
       icon: BookOpen,
-      description: "Temas asignados"
+      description: t("sidebar_my_consignas_desc")
     },
     {
       id: "redaccion",
-      label: "Redactar Ensayo",
+      label: t("sidebar_write_essay"),
       icon: PenTool,
-      description: "Editor de texto con IA",
-      badge: "B2"
+      description: t("sidebar_write_essay_desc")
     },
     {
       id: "historial",
-      label: "Historial de Ensayos",
+      label: t("sidebar_essay_history"),
       icon: History,
-      description: "Evaluaciones y feedback"
+      description: t("sidebar_essay_history_desc")
     }
   ];
 
   const menuItems = isDocente ? docenteMenuItems : estudianteMenuItems;
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${!isOpen ? "collapsed" : ""}`}>
       {/* Brand Header */}
       <div className="sidebar-brand">
-        <div className="brand-icon">
+        <div className="brand-icon" title={t("brand_title")}>
           <GraduationCap size={24} color="#FFFFFF" />
         </div>
         <div className="brand-text">
-          <h2>CETI • Ensayos</h2>
-          <span>Nivel MCER B2</span>
+          <h2>{t("brand_title")}</h2>
+          <span>{t("brand_sub")}</span>
         </div>
       </div>
 
       {/* Navigation Links */}
       <nav className="sidebar-nav">
-        <span className="nav-section-title">
-          {isDocente ? "PANEL DOCENTE" : "PANEL ESTUDIANTE"}
-        </span>
+        {isOpen && (
+          <span className="nav-section-title">
+            {isDocente ? t("panel_docente") : t("panel_estudiante")}
+          </span>
+        )}
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -92,12 +100,17 @@ export default function Sidebar({ activeTab, setActiveTab }) {
               key={item.id}
               onClick={() => setActiveTab(item.id)}
               className={`nav-item ${isActive ? "active" : ""}`}
+              title={!isOpen ? item.label : undefined}
             >
-              <Icon size={19} className="nav-icon" />
-              <div className="nav-label-container">
-                <span className="nav-label">{item.label}</span>
-              </div>
-              {item.badge && <span className="nav-badge">{item.badge}</span>}
+              <Icon size={20} className="nav-icon" />
+              {isOpen && (
+                <>
+                  <div className="nav-label-container">
+                    <span className="nav-label">{item.label}</span>
+                  </div>
+                  {item.badge && <span className="nav-badge">{item.badge}</span>}
+                </>
+              )}
             </button>
           );
         })}
@@ -105,18 +118,24 @@ export default function Sidebar({ activeTab, setActiveTab }) {
 
       {/* User Footer */}
       <div className="sidebar-footer">
-        <div className="user-profile">
+        <div className="user-profile" title={user?.nombre || (isDocente ? t("docente_active") : t("student_active"))}>
           <div className="user-avatar">
             {user?.nombre ? user.nombre.charAt(0).toUpperCase() : (isDocente ? "D" : "E")}
           </div>
-          <div className="user-info">
-            <span className="user-name">{user?.nombre || (isDocente ? "Docente" : "Estudiante")}</span>
-            <span className="user-role">{user?.rol || (isDocente ? "DOCENTE" : "ESTUDIANTE")}</span>
-          </div>
+          {isOpen && (
+            <div className="user-info">
+              <span className="user-name">{user?.nombre || (isDocente ? t("docente_active") : t("student_active"))}</span>
+              <span className="user-role">{isDocente ? t("role_docente") : t("role_estudiante")}</span>
+            </div>
+          )}
         </div>
-        <button onClick={handleLogout} className="btn-logout-sidebar" title="Cerrar sesión">
+        <button 
+          onClick={handleLogout} 
+          className="btn-logout-sidebar" 
+          title={t("sidebar_logout")}
+        >
           <LogOut size={16} />
-          <span>Salir</span>
+          {isOpen && <span>{t("sidebar_logout")}</span>}
         </button>
       </div>
     </aside>

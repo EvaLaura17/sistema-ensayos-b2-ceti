@@ -1,9 +1,14 @@
+from django.urls import path
 from rest_framework.routers import DefaultRouter
-from .views import ConsignaViewSet, GrupoViewSet, PeriodoAcademicoViewSet
+from .views import ConsignaViewSet, ParaleloViewSet, EnsayoViewSet, TraducirAPIView
 
 router = DefaultRouter()
 router.register("consignas", ConsignaViewSet, basename="consigna")
-router.register("grupos", GrupoViewSet, basename="grupo")
-router.register("periodos", PeriodoAcademicoViewSet, basename="periodo")
+router.register("paralelos", ParaleloViewSet, basename="paralelo")
+router.register("grupos", ParaleloViewSet, basename="grupo")  # Alias compatibilidad
+router.register("ensayos", EnsayoViewSet, basename="ensayo")
 
-urlpatterns = router.urls
+urlpatterns = [
+    path("traduccion/", TraducirAPIView.as_view(), name="traduccion"),
+] + router.urls
+
