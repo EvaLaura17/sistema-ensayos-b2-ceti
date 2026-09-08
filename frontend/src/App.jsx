@@ -1,5 +1,6 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, AuthContext } from "./context/AuthContext";
+import { LanguageProvider } from "./context/LanguageContext";
 import { useContext } from "react";
 import LoginPage from "./pages/LoginPage";
 import DocentePage from "./pages/DocentePage";
@@ -18,8 +19,9 @@ function ProtectedRoute({ children, allowedRol }) {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Router>
+    <LanguageProvider>
+      <AuthProvider>
+        <Router>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route
@@ -43,5 +45,6 @@ export default function App() {
         </Routes>
       </Router>
     </AuthProvider>
+  </LanguageProvider>
   );
 }

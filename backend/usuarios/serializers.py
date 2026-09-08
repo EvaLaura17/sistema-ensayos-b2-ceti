@@ -1,7 +1,19 @@
+import unicodedata
+import re
 from rest_framework import serializers
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework import exceptions
 from .models import Usuario
+
+def normalizar_username(nombre, ci):
+    if not nombre:
+        return ""
+    nombre_norm = unicodedata.normalize('NFKD', nombre.strip()).encode('ASCII', 'ignore').decode('utf-8').lower()
+    partes = nombre_norm.split()
+    prefijo = re.sub(r'[^a-z]', '', partes[0]) if partes else "est"
+    ci_digitos = re.sub(r'[^0-9]', '', str(ci).strip()) if ci else ""
+    ci_tres = ci_digitos[:3] if len(ci_digitos) >= 3 else ci_digitos
+    return f"{prefijo}{ci_tres}"
 
 class LoginSerializer(serializers.Serializer):
     username = serializers.CharField(required=False, allow_blank=True)
@@ -9,13 +21,12 @@ class LoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True)
 
     def validate(self, attrs):
-        login_input = attrs.get('username') or attrs.get('email')
-        password = attrs.get('password')
+        login_input = (attrs.get('username') or attrs.get('email') or '').strip()
+        password = (attrs.get('password') or '').strip()
 
         if not login_input or not password:
             raise exceptions.AuthenticationFailed('Debe ingresar su usuario, C.I. o correo y su contraseña.')
 
-        login_input = login_input.strip()
         user = None
 
         # 1. Si es numérico, buscar directamente por CI
@@ -26,11 +37,18 @@ class LoginSerializer(serializers.Serializer):
         if not user and '@' in login_input:
             user = Usuario.objects.filter(email__iexact=login_input).first()
 
-        # 3. Buscar por prefijo de correo o username
+        # 3. Buscar por prefijo de correo
         if not user:
             user = Usuario.objects.filter(email__istartswith=f"{login_input}@").first()
 
-        # 4. Buscar por coincidencia en nombre
+        # 4. Buscar por username institucional generado (ej. eva154)
+        if not user:
+            for u in Usuario.objects.all():
+                if normalizar_username(u.nombre, u.ci) == login_input.lower():
+                    user = u
+                    break
+
+        # 5. Buscar por coincidencia en nombre
         if not user:
             user = Usuario.objects.filter(nombre__iexact=login_input).first()
 

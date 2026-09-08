@@ -2,85 +2,85 @@ import uuid
 from django.db import models
 from usuarios.models import Usuario
 
-class PeriodoAcademico(models.Model):
-    id = models.AutoField(primary_key=True)
-    codigo = models.CharField(unique=True, max_length=20)
-    fecha_inicio = models.DateField()
-    fecha_fin = models.DateField()
-    activo = models.BooleanField(default=True)
 
-    class Meta:
-        db_table = 'periodos_academicos'
-        managed = False
-        verbose_name = 'Periodo Académico'
-        verbose_name_plural = 'Periodos Académicos'
-
-    def __str__(self):
-        return self.codigo
-
-
-class Rubrica(models.Model):
-    id = models.AutoField(primary_key=True)
-    nombre = models.CharField(max_length=100)
-    nivel_mcer = models.CharField(max_length=10, default="B2")
-    descripcion = models.TextField(blank=True, null=True)
-    activa = models.BooleanField(default=True)
-
-    class Meta:
-        db_table = 'rubricas'
-        managed = False
-        verbose_name = 'Rúbrica'
-        verbose_name_plural = 'Rúbricas'
-
-    def __str__(self):
-        return f"{self.nombre} ({self.nivel_mcer})"
-
-
-class Grupo(models.Model):
+class Paralelo(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    periodo = models.ForeignKey(PeriodoAcademico, on_delete=models.PROTECT, db_column='periodo_id', related_name='grupos')
-    docente = models.ForeignKey(Usuario, on_delete=models.CASCADE, db_column='docente_id', related_name='grupos_docente')
+    docente = models.ForeignKey(
+        Usuario,
+        on_delete=models.CASCADE,
+        db_column='docente_id',
+        related_name='paralelos_docente'
+    )
     nombre = models.CharField(max_length=50)
     nivel_mcer = models.CharField(max_length=10, default="B2")
     activo = models.BooleanField(default=True)
     creado_en = models.DateTimeField(auto_now_add=True, db_column='creado_en', null=True, blank=True)
 
     class Meta:
-        db_table = 'grupos'
+        db_table = 'paralelos'
         managed = False
-        verbose_name = 'Grupo / Paralelo'
-        verbose_name_plural = 'Grupos / Paralelos'
+        verbose_name = 'Paralelo'
+        verbose_name_plural = 'Paralelos'
 
     def __str__(self):
         return f"{self.nombre} - {self.nivel_mcer} ({self.docente.get_full_name()})"
 
 
-class EstudianteGrupo(models.Model):
-    estudiante = models.ForeignKey(Usuario, on_delete=models.CASCADE, db_column='estudiante_id', related_name='inscripciones')
-    grupo = models.ForeignKey(Grupo, on_delete=models.CASCADE, db_column='grupo_id', related_name='matriculas')
-    fecha_inscripcion = models.DateTimeField(auto_now_add=True, db_column='fecha_inscripcion', null=True, blank=True)
+# Alias para compatibilidad con codigo existente
+Grupo = Paralelo
+
+
+class EstudianteParalelo(models.Model):
+    estudiante = models.OneToOneField(
+        Usuario,
+        on_delete=models.CASCADE,
+        db_column='estudiante_id',
+        primary_key=True,
+        related_name='inscripciones'
+    )
+    paralelo = models.ForeignKey(
+        Paralelo,
+        on_delete=models.CASCADE,
+        db_column='paralelo_id',
+        related_name='matriculas'
+    )
+    fecha_inscripcion = models.DateTimeField(
+        auto_now_add=True, db_column='fecha_inscripcion', null=True, blank=True
+    )
 
     class Meta:
-        db_table = 'estudiantes_grupos'
+        db_table = 'estudiantes_paralelos'
         managed = False
-        unique_together = (('estudiante', 'grupo'),)
-        verbose_name = 'Inscripción de Estudiante'
-        verbose_name_plural = 'Inscripciones de Estudiantes'
+        unique_together = (('estudiante', 'paralelo'),)
+        verbose_name = 'Inscripcion de Estudiante en Paralelo'
+        verbose_name_plural = 'Inscripciones de Estudiantes en Paralelos'
 
     def __str__(self):
-        return f"{self.estudiante.get_full_name()} -> {self.grupo.nombre}"
+        return f"{self.estudiante.get_full_name()} -> {self.paralelo.nombre}"
+
+
+# Alias para compatibilidad
+EstudianteGrupo = EstudianteParalelo
 
 
 class Consigna(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    grupo = models.ForeignKey(Grupo, on_delete=models.CASCADE, db_column='grupo_id', null=True, blank=True, related_name='consignas')
-    rubrica = models.ForeignKey(Rubrica, on_delete=models.SET_NULL, db_column='rubrica_id', null=True, blank=True, related_name='consignas')
+    paralelo = models.ForeignKey(
+        Paralelo,
+        on_delete=models.CASCADE,
+        db_column='paralelo_id',
+        null=True,
+        blank=True,
+        related_name='consignas'
+    )
     titulo = models.CharField(max_length=200)
     enunciado = models.TextField(db_column='consigna_prompt')
     palabras_minimas = models.IntegerField(default=150, null=True, blank=True)
     palabras_maximas = models.IntegerField(default=200, null=True, blank=True)
     fecha_limite = models.DateTimeField(null=True, blank=True)
-    fecha_creacion = models.DateTimeField(auto_now_add=True, db_column='creado_en', null=True, blank=True)
+    fecha_creacion = models.DateTimeField(
+        auto_now_add=True, db_column='creado_en', null=True, blank=True
+    )
 
     class Meta:
         db_table = 'temas_ensayo'
@@ -89,12 +89,129 @@ class Consigna(models.Model):
         verbose_name_plural = 'Consignas / Temas de Ensayo'
 
     @property
+    def grupo(self):
+        return self.paralelo
+
+    @property
     def nivel_mcer(self):
-        if self.grupo:
-            return self.grupo.nivel_mcer
-        if self.rubrica:
-            return self.rubrica.nivel_mcer
+        if self.paralelo:
+            return self.paralelo.nivel_mcer
         return "B2"
 
     def __str__(self):
         return self.titulo
+
+
+class Ensayo(models.Model):
+    FUENTE_CHOICES = [
+        ("TEXTO_DIRECTO", "Texto Directo"),
+        ("PDF", "Documento PDF"),
+    ]
+    TIPO_TEST_CHOICES = [
+        ("PRE_TEST", "Pre-Test"),
+        ("POST_TEST", "Post-Test"),
+        ("PRACTICA", "Practica"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    consigna = models.ForeignKey(
+        Consigna,
+        on_delete=models.CASCADE,
+        related_name="ensayos",
+        db_column="consigna_id"
+    )
+    estudiante = models.ForeignKey(
+        Usuario,
+        on_delete=models.CASCADE,
+        related_name="ensayos",
+        db_column="estudiante_id",
+        limit_choices_to={"rol__nombre": "ESTUDIANTE"}
+    )
+    texto = models.TextField()
+    fuente = models.CharField(max_length=20, choices=FUENTE_CHOICES, default="TEXTO_DIRECTO")
+    archivo_pdf = models.FileField(upload_to="ensayos_pdf/", null=True, blank=True)
+    total_palabras = models.PositiveIntegerField(default=0)
+    tipo_test = models.CharField(max_length=20, choices=TIPO_TEST_CHOICES, default="PRACTICA")
+    fecha_entrega = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "ensayos"
+        managed = False
+        ordering = ["-fecha_entrega"]
+        verbose_name = "Ensayo"
+        verbose_name_plural = "Ensayos"
+
+    def save(self, *args, **kwargs):
+        if self.texto:
+            self.total_palabras = len(self.texto.strip().split())
+        else:
+            self.total_palabras = 0
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return (
+            f"Ensayo de {self.estudiante.get_full_name()} "
+            f"- {self.consigna.titulo} ({self.total_palabras} palabras)"
+        )
+
+
+class Evaluacion(models.Model):
+    """
+    Evaluacion alineada con Figura 1.2 de la tesis.
+
+    Formula indice de error (pesos fijos 25% cada componente):
+        eg  = MIN(1, errores_gramaticales / (total_palabras * 0.08))
+        el  = MIN(1, errores_lexicos      / (total_palabras * 0.08))
+        ech = (9 - banda_cohesion)   / 8
+        eco = (9 - banda_coherencia) / 8
+        indice_error = 0.25*eg + 0.25*el + 0.25*ech + 0.25*eco
+
+    0.0 = sin errores y maxima coherencia/cohesion
+    1.0 = errores maximos y minima coherencia/cohesion
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    ensayo = models.OneToOneField(
+        Ensayo,
+        on_delete=models.CASCADE,
+        db_column='ensayo_id',
+        related_name='evaluacion'
+    )
+    errores_gramaticales = models.IntegerField()
+    errores_lexicos = models.IntegerField()
+    banda_coherencia = models.IntegerField(
+        help_text="Banda MCER de coherencia (1=bajo, 9=nativo)"
+    )
+    banda_cohesion = models.IntegerField(
+        help_text="Banda MCER de cohesion (1=bajo, 9=nativo)"
+    )
+    indice_error = models.DecimalField(
+        max_digits=5,
+        decimal_places=4,
+        help_text="Indice ponderado segun Figura 1.2 (0.0-1.0)"
+    )
+    retroalimentacion_general = models.TextField(null=True, blank=True)
+    fecha_evaluacion = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'evaluaciones'
+        managed = False
+        verbose_name = 'Evaluacion'
+        verbose_name_plural = 'Evaluaciones'
+
+    @classmethod
+    def calcular_indice(cls, errores_gramaticales, errores_lexicos,
+                        banda_cohesion, banda_coherencia, total_palabras):
+        """
+        Calcula indice_error segun Figura 1.2 de la tesis.
+        Retorna float en [0.0, 1.0]
+        """
+        if total_palabras <= 0:
+            return 1.0
+        v_eg  = min(1.0, errores_gramaticales / (total_palabras * 0.08))
+        v_el  = min(1.0, errores_lexicos      / (total_palabras * 0.08))
+        v_ech = (9 - banda_cohesion)   / 8.0
+        v_eco = (9 - banda_coherencia) / 8.0
+        return round(0.25 * v_eg + 0.25 * v_el + 0.25 * v_ech + 0.25 * v_eco, 4)
+
+    def __str__(self):
+        return f"Evaluacion de {self.ensayo.estudiante.get_full_name()} | IE={self.indice_error}"

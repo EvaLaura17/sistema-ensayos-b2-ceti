@@ -1,6 +1,8 @@
 import { useState, useEffect, useContext } from "react";
 import { AuthContext } from "../context/AuthContext";
+import { LanguageContext } from "../context/LanguageContext";
 import Sidebar from "../components/Sidebar";
+import LanguageToggle from "../components/LanguageToggle";
 import api from "../services/api";
 import {
   FileText,
@@ -15,12 +17,20 @@ import {
   HelpCircle,
   History,
   Send,
-  AlertCircle
+  AlertCircle,
+  KeyRound,
+  Lock,
+  CheckCircle2,
+  X,
+  ShieldCheck,
+  Menu
 } from "lucide-react";
 
 export default function EstudiantePage() {
   const { user } = useContext(AuthContext);
+  const { t } = useContext(LanguageContext);
   const [activeTab, setActiveTab] = useState("dashboard");
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   // State: Datos de la BD
   const [consignas, setConsignas] = useState([]);
@@ -30,6 +40,15 @@ export default function EstudiantePage() {
   // State para redactor
   const [consignaSeleccionada, setConsignaSeleccionada] = useState(null);
   const [textoEnsayo, setTextoEnsayo] = useState("");
+
+  // State: Modal Cambiar Contraseña
+  const [mostrarCambiarPassword, setMostrarCambiarPassword] = useState(false);
+  const [pwdActual, setPwdActual] = useState("");
+  const [pwdNueva, setPwdNueva] = useState("");
+  const [pwdConfirmar, setPwdConfirmar] = useState("");
+  const [pwdCambiando, setPwdCambiando] = useState(false);
+  const [pwdMsg, setPwdMsg] = useState("");
+  const [pwdError, setPwdError] = useState("");
 
   useEffect(() => {
     cargarDatosEstudiante();
@@ -69,25 +88,222 @@ export default function EstudiantePage() {
     setActiveTab("redaccion");
   }
 
+  async function handleCambiarPassword(e) {
+    e.preventDefault();
+    setPwdError("");
+    setPwdMsg("");
+
+    if (pwdNueva !== pwdConfirmar) {
+      setPwdError("Las nuevas contraseñas no coinciden.");
+      return;
+    }
+    if (pwdNueva.length < 6) {
+      setPwdError("La nueva contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+
+    setPwdCambiando(true);
+    try {
+      const res = await api.post("auth/cambiar-password/", {
+        password_actual: pwdActual.trim(),
+        nueva_password: pwdNueva.trim(),
+        confirmar_password: pwdConfirmar.trim(),
+      });
+      setPwdMsg(res.data.detail || "¡Contraseña actualizada exitosamente!");
+      setTimeout(() => {
+        setMostrarCambiarPassword(false);
+        setPwdActual("");
+        setPwdNueva("");
+        setPwdConfirmar("");
+        setPwdMsg("");
+      }, 2500);
+    } catch (err) {
+      setPwdError(err.response?.data?.detail || "Error al actualizar la contraseña.");
+    } finally {
+      setPwdCambiando(false);
+    }
+  }
+
   return (
     <div className="app-layout">
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
 
       <div className="main-content-wrapper">
         <header className="topbar">
-          <div className="topbar-title">
-            <h1>
-              {activeTab === "dashboard" && "Dashboard del Estudiante"}
-              {activeTab === "consignas" && "Mis Consignas Asignadas"}
-              {activeTab === "redaccion" && "Espacio de Redacción de Ensayo"}
-              {activeTab === "historial" && "Historial de Ensayos y Evaluaciones"}
-            </h1>
-            <p>Centro de Enseñanza y Traducción de Idiomas • CETI</p>
+          <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
+            <button
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="btn-toggle-sidebar"
+              title={sidebarOpen ? "Ocultar menú lateral" : "Mostrar menú lateral"}
+            >
+              <Menu size={18} />
+              {!sidebarOpen && <span>{t("menu")}</span>}
+            </button>
+            <div className="topbar-title">
+              <h1>
+                {activeTab === "dashboard" && t("student_tab_dashboard")}
+                {activeTab === "consignas" && t("student_tab_consignas")}
+                {activeTab === "redaccion" && t("student_tab_redaccion")}
+                {activeTab === "historial" && t("student_tab_historial")}
+              </h1>
+              <p>{t("institution_name")}</p>
+            </div>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <span className="badge" style={{ margin: 0 }}>Estudiante • Nivel B2</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.85rem", flexWrap: "wrap" }}>
+            <LanguageToggle />
+            <button
+              onClick={() => {
+                setPwdError("");
+                setPwdMsg("");
+                setMostrarCambiarPassword(true);
+              }}
+              style={{
+                background: "#FFFFFF",
+                border: "1.5px solid var(--border-light)",
+                color: "var(--navy-accent)",
+                padding: "0.45rem 0.85rem",
+                borderRadius: "0.55rem",
+                fontSize: "0.8rem",
+                fontWeight: "700",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                gap: "0.4rem",
+                transition: "all 0.15s ease"
+              }}
+              title="Cambiar contraseña temporal o actual"
+            >
+              <KeyRound size={15} color="var(--vino-primary)" />
+              <span>{t("change_password")}</span>
+            </button>
+            <span className="badge" style={{ margin: 0 }}>{t("student_active")}</span>
           </div>
         </header>
+
+        {/* Modal Flotante: Cambiar Contraseña */}
+        {mostrarCambiarPassword && (
+          <div style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            background: "rgba(15, 23, 42, 0.6)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "1rem"
+          }}>
+            <div style={{
+              background: "#FFFFFF",
+              borderRadius: "1rem",
+              width: "100%",
+              maxWidth: "440px",
+              padding: "2rem",
+              boxShadow: "0 20px 25px -5px rgba(0, 0, 0, 0.2)",
+              position: "relative"
+            }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "1.25rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+                  <div style={{ width: "40px", height: "40px", borderRadius: "0.65rem", background: "var(--vino-subtle)", color: "var(--vino-primary)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                    <ShieldCheck size={22} />
+                  </div>
+                  <div>
+                    <h3 style={{ fontSize: "1.15rem", fontWeight: "800", color: "var(--text-main)" }}>
+                      {t("pwd_modal_title")}
+                    </h3>
+                    <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                      {t("pwd_modal_desc")}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setMostrarCambiarPassword(false)}
+                  style={{ background: "none", border: "none", color: "#94A3B8", cursor: "pointer", padding: "0.2rem" }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {pwdError && <div className="alert-error" style={{ marginBottom: "1rem", fontSize: "0.82rem" }}>{pwdError}</div>}
+              {pwdMsg && (
+                <div style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", color: "#15803D", padding: "0.75rem", borderRadius: "0.55rem", fontSize: "0.82rem", marginBottom: "1rem", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                  <CheckCircle2 size={16} />
+                  <span>{pwdMsg}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleCambiarPassword}>
+                <div className="form-group" style={{ marginBottom: "0.85rem" }}>
+                  <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>{t("pwd_current_label")}</label>
+                  <div style={{ position: "relative" }}>
+                    <Lock size={16} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
+                    <input
+                      type="password"
+                      className="input-field"
+                      style={{ paddingLeft: "2.35rem", fontSize: "0.85rem" }}
+                      placeholder={t("pwd_current_placeholder")}
+                      value={pwdActual}
+                      onChange={(e) => setPwdActual(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: "0.85rem" }}>
+                  <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>{t("pwd_new_label")}</label>
+                  <div style={{ position: "relative" }}>
+                    <Lock size={16} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
+                    <input
+                      type="password"
+                      className="input-field"
+                      style={{ paddingLeft: "2.35rem", fontSize: "0.85rem" }}
+                      placeholder={t("pwd_new_placeholder")}
+                      value={pwdNueva}
+                      onChange={(e) => setPwdNueva(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group" style={{ marginBottom: "1.25rem" }}>
+                  <label style={{ fontSize: "0.8rem", fontWeight: "700" }}>{t("pwd_confirm_label")}</label>
+                  <div style={{ position: "relative" }}>
+                    <Lock size={16} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
+                    <input
+                      type="password"
+                      className="input-field"
+                      style={{ paddingLeft: "2.35rem", fontSize: "0.85rem" }}
+                      placeholder={t("pwd_confirm_placeholder")}
+                      value={pwdConfirmar}
+                      onChange={(e) => setPwdConfirmar(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div style={{ display: "flex", gap: "0.5rem" }}>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{ margin: 0, padding: "0.65rem 1rem", fontSize: "0.85rem" }}
+                    disabled={pwdCambiando}
+                  >
+                    {pwdCambiando ? t("pwd_btn_saving") : t("pwd_btn_save")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarCambiarPassword(false)}
+                    style={{ background: "#F1F5F9", border: "1px solid #CBD5E1", borderRadius: "0.6rem", padding: "0.65rem 1rem", fontSize: "0.85rem", cursor: "pointer", fontWeight: "600" }}
+                  >
+                    {t("pwd_btn_cancel")}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         <main className="page-body">
           {/* ===================== TAB 1: DASHBOARD ===================== */}
@@ -100,7 +316,7 @@ export default function EstudiantePage() {
                     <BookOpen size={24} />
                   </div>
                   <div className="kpi-content">
-                    <span className="kpi-title">Consignas Activas</span>
+                    <span className="kpi-title">{t("kpi_active_consignas")}</span>
                     <span className="kpi-value">{consignas.length}</span>
                   </div>
                 </div>
@@ -110,7 +326,7 @@ export default function EstudiantePage() {
                     <CheckCircle size={24} />
                   </div>
                   <div className="kpi-content">
-                    <span className="kpi-title">Ensayos Entregados</span>
+                    <span className="kpi-title">{t("kpi_submitted_essays")}</span>
                     <span className="kpi-value">0</span>
                   </div>
                 </div>
@@ -120,8 +336,8 @@ export default function EstudiantePage() {
                     <Award size={24} />
                   </div>
                   <div className="kpi-content">
-                    <span className="kpi-title">Nivel Objetivo</span>
-                    <span className="kpi-value">I</span>
+                    <span className="kpi-title">{t("kpi_target_level")}</span>
+                    <span className="kpi-value">B2</span>
                   </div>
                 </div>
               </div>
@@ -142,10 +358,10 @@ export default function EstudiantePage() {
               >
                 <div>
                   <h2 style={{ fontSize: "1.45rem", fontWeight: "800", marginBottom: "0.4rem" }}>
-                    ¡Bienvenido, {user?.nombre || "Estudiante"}!
+                    {t("student_welcome")}, {user?.nombre || "Estudiante"}!
                   </h2>
                   <p style={{ opacity: 0.9, fontSize: "0.9rem", maxWidth: "600px" }}>
-                    Accede a las consignas asignadas por tu docente, redacta tus ensayos argumentativos en inglés y obtén retroalimentación pedagógica formativa.
+                    {t("student_welcome_desc")}
                   </p>
                 </div>
                 <div>
@@ -167,7 +383,7 @@ export default function EstudiantePage() {
                     }}
                   >
                     <PenTool size={18} />
-                    <span>Ver Mis Consignas</span>
+                    <span>{t("btn_view_my_consignas")}</span>
                   </button>
                 </div>
               </div>
@@ -179,24 +395,24 @@ export default function EstudiantePage() {
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.25rem" }}>
                     <div>
                       <h3 style={{ color: "var(--navy-accent)", fontSize: "1.15rem", fontWeight: "700" }}>
-                        Temas de Redacción Asignados
+                        {t("assigned_topics_title")}
                       </h3>
                       <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                        Selecciona un tema para comenzar tu redacción
+                        {t("assigned_topics_desc")}
                       </p>
                     </div>
                     <span className="chip-btn" style={{ fontSize: "0.75rem", padding: "0.25rem 0.6rem" }}>
-                      {consignas.length} Disponibles
+                      {consignas.length} {t("available_badge")}
                     </span>
                   </div>
 
                   {loading ? (
-                    <p style={{ color: "var(--text-muted)", textAlign: "center", padding: "2rem" }}>Cargando consignas...</p>
+                    <p style={{ color: "var(--text-muted)", textAlign: "center", padding: "2rem" }}>{t("loading_consignas")}</p>
                   ) : consignas.length === 0 ? (
                     <div style={{ textAlign: "center", padding: "2.5rem 1rem", color: "var(--text-muted)" }}>
                       <BookOpen size={36} color="#94A3B8" style={{ margin: "0 auto 0.75rem auto" }} />
-                      <p style={{ fontWeight: "600", fontSize: "0.95rem" }}>No tienes consignas asignadas actualmente.</p>
-                      <p style={{ fontSize: "0.82rem", marginTop: "0.25rem" }}>Tu docente publicará nuevos temas próximamente.</p>
+                      <p style={{ fontWeight: "600", fontSize: "0.95rem" }}>{t("no_consignas_title")}</p>
+                      <p style={{ fontSize: "0.82rem", marginTop: "0.25rem" }}>{t("no_consignas_desc")}</p>
                     </div>
                   ) : (
                     <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
@@ -214,10 +430,10 @@ export default function EstudiantePage() {
                         >
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.5rem" }}>
                             <span style={{ fontSize: "0.72rem", fontWeight: "700", background: "var(--vino-subtle)", color: "var(--vino-primary)", padding: "0.2rem 0.55rem", borderRadius: "9999px" }}>
-                              Nivel {c.nivel_mcer || "B2"}
+                              {t("level_badge")} {c.nivel_mcer || "B2"}
                             </span>
                             <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                              📏 {c.palabras_minimas} - {c.palabras_maximas} palabras
+                              📏 {c.palabras_minimas} - {c.palabras_maximas} {t("words_range")}
                             </span>
                           </div>
 
@@ -231,7 +447,7 @@ export default function EstudiantePage() {
 
                           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid #F1F5F9", paddingTop: "0.75rem" }}>
                             <span style={{ fontSize: "0.78rem", color: "#64748B" }}>
-                              👥 {c.grupo_nombre || "Mi Curso B2"}
+                              👥 {c.grupo_nombre || t("my_b2_course")}
                             </span>
                             <button
                               onClick={() => handleIniciarRedaccion(c)}
@@ -249,7 +465,7 @@ export default function EstudiantePage() {
                                 gap: "0.35rem"
                               }}
                             >
-                              <span>Redactar</span>
+                              <span>{t("btn_write")}</span>
                               <ArrowRight size={14} />
                             </button>
                           </div>
@@ -263,47 +479,47 @@ export default function EstudiantePage() {
                 <section className="dashboard-content">
                   <div style={{ marginBottom: "1.25rem" }}>
                     <h3 style={{ color: "var(--navy-accent)", fontSize: "1.15rem", fontWeight: "700" }}>
-                      Criterios de Evaluación MCER B2
+                      {t("rubric_title")}
                     </h3>
                     <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                      Aspectos que el sistema evaluará en tu redacción
+                      {t("rubric_desc")}
                     </p>
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
                     <div style={{ padding: "0.9rem 1rem", background: "#F8FAFC", borderRadius: "0.65rem", border: "1px solid #E2E8F0" }}>
                       <h4 style={{ fontSize: "0.88rem", fontWeight: "700", color: "var(--vino-primary)", marginBottom: "0.25rem" }}>
-                        1. Precisión Gramatical
+                        {t("criterion_1_title")}
                       </h4>
                       <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                        Uso correcto de tiempos verbales complejos (conditionals, passive voice, modal verbs) y concordancia sintáctica.
+                        {t("criterion_1_desc")}
                       </p>
                     </div>
 
                     <div style={{ padding: "0.9rem 1rem", background: "#F8FAFC", borderRadius: "0.65rem", border: "1px solid #E2E8F0" }}>
                       <h4 style={{ fontSize: "0.88rem", fontWeight: "700", color: "var(--vino-primary)", marginBottom: "0.25rem" }}>
-                        2. Riqueza y Variedad Léxica
+                        {t("criterion_2_title")}
                       </h4>
                       <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                        Vocabulario académico apropiado para nivel B2, sin repetición excesiva de términos básicos.
+                        {t("criterion_2_desc")}
                       </p>
                     </div>
 
                     <div style={{ padding: "0.9rem 1rem", background: "#F8FAFC", borderRadius: "0.65rem", border: "1px solid #E2E8F0" }}>
                       <h4 style={{ fontSize: "0.88rem", fontWeight: "700", color: "var(--vino-primary)", marginBottom: "0.25rem" }}>
-                        3. Cohesión y Coherencia
+                        {t("criterion_3_title")}
                       </h4>
                       <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                        Organización clara en párrafos con conectores lógicos (Furthermore, However, Consequently, In conclusion).
+                        {t("criterion_3_desc")}
                       </p>
                     </div>
 
                     <div style={{ padding: "0.9rem 1rem", background: "#F8FAFC", borderRadius: "0.65rem", border: "1px solid #E2E8F0" }}>
                       <h4 style={{ fontSize: "0.88rem", fontWeight: "700", color: "var(--vino-primary)", marginBottom: "0.25rem" }}>
-                        4. Cumplimiento de la Tarea
+                        {t("criterion_4_title")}
                       </h4>
                       <p style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
-                        Desarrollo completo de los argumentos solicitados dentro del límite de palabras especificado.
+                        {t("criterion_4_desc")}
                       </p>
                     </div>
                   </div>
@@ -317,17 +533,17 @@ export default function EstudiantePage() {
             <section className="dashboard-content">
               <div style={{ marginBottom: "1.5rem" }}>
                 <h3 style={{ color: "var(--navy-accent)", fontSize: "1.25rem", fontWeight: "700" }}>
-                  Catálogo de Consignas Asignadas
+                  {t("catalogue_consignas_title")}
                 </h3>
                 <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                  Revisa los enunciados y selecciona la tarea que deseas redactar.
+                  {t("catalogue_consignas_desc")}
                 </p>
               </div>
 
               {loading ? (
-                <p style={{ color: "var(--text-muted)", textAlign: "center", padding: "2rem" }}>Cargando...</p>
+                <p style={{ color: "var(--text-muted)", textAlign: "center", padding: "2rem" }}>{t("loading_consignas")}</p>
               ) : consignas.length === 0 ? (
-                <p style={{ color: "var(--text-muted)", textAlign: "center", padding: "2rem" }}>No hay consignas asignadas actualmente.</p>
+                <p style={{ color: "var(--text-muted)", textAlign: "center", padding: "2rem" }}>{t("no_consignas_title")}</p>
               ) : (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "1.25rem" }}>
                   {consignas.map((c) => (
@@ -347,10 +563,10 @@ export default function EstudiantePage() {
                       <div>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.6rem" }}>
                           <span style={{ fontSize: "0.72rem", fontWeight: "700", background: "var(--vino-subtle)", color: "var(--vino-primary)", padding: "0.2rem 0.55rem", borderRadius: "9999px" }}>
-                            Nivel {c.nivel_mcer || "B2"}
+                            {t("level_badge")} {c.nivel_mcer || "B2"}
                           </span>
                           <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                            📏 {c.palabras_minimas}-{c.palabras_maximas} palabras
+                            📏 {c.palabras_minimas}-{c.palabras_maximas} {t("words_range")}
                           </span>
                         </div>
                         <h4 style={{ fontSize: "1.1rem", fontWeight: "700", color: "var(--text-main)", marginBottom: "0.5rem" }}>
@@ -366,7 +582,7 @@ export default function EstudiantePage() {
                         className="btn-primary"
                         style={{ margin: 0, padding: "0.65rem 1rem", fontSize: "0.85rem" }}
                       >
-                        Comenzar a Redactar
+                        {t("btn_start_writing")}
                       </button>
                     </div>
                   ))}
@@ -381,13 +597,13 @@ export default function EstudiantePage() {
               {/* Selector de Consigna / Instrucciones */}
               <section className="dashboard-content">
                 <h3 style={{ color: "var(--navy-accent)", fontSize: "1.1rem", fontWeight: "700", marginBottom: "0.75rem" }}>
-                  Instrucciones de la Tarea
+                  {t("task_instructions_title")}
                 </h3>
 
                 {consignaSeleccionada ? (
                   <div>
                     <div style={{ marginBottom: "1rem" }}>
-                      <span className="badge" style={{ margin: 0, marginBottom: "0.5rem" }}>Nivel {consignaSeleccionada.nivel_mcer || "B2"}</span>
+                      <span className="badge" style={{ margin: 0, marginBottom: "0.5rem" }}>{t("level_badge")} {consignaSeleccionada.nivel_mcer || "B2"}</span>
                       <h4 style={{ fontSize: "1rem", fontWeight: "800", color: "var(--vino-primary)" }}>
                         {consignaSeleccionada.titulo}
                       </h4>
@@ -400,12 +616,12 @@ export default function EstudiantePage() {
                     </div>
 
                     <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                      <div><strong>Curso:</strong> {consignaSeleccionada.grupo_nombre || "Paralelo B2"}</div>
-                      <div><strong>Límite:</strong> {minPalabras} a {maxPalabras} palabras</div>
+                      <div><strong>{t("course_label")}</strong> {consignaSeleccionada.grupo_nombre || t("my_b2_course")}</div>
+                      <div><strong>{t("limit_label")}</strong> {minPalabras} {t("words_to")} {maxPalabras} {t("words_range")}</div>
                     </div>
                   </div>
                 ) : (
-                  <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>Seleccione una consigna para redactar.</p>
+                  <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>{t("select_consigna_msg")}</p>
                 )}
               </section>
 
@@ -414,10 +630,10 @@ export default function EstudiantePage() {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem" }}>
                   <div>
                     <h3 style={{ color: "var(--vino-primary)", fontSize: "1.2rem", fontWeight: "700" }}>
-                      Área de Redacción
+                      {t("writing_area_title")}
                     </h3>
                     <p style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>
-                      Escribe tu ensayo en inglés. Respeta la estructura de introducción, desarrollo y conclusión.
+                      {t("writing_area_desc")}
                     </p>
                   </div>
 
@@ -433,7 +649,7 @@ export default function EstudiantePage() {
                       fontWeight: "700"
                     }}
                   >
-                    Palabras: {numPalabras} / {minPalabras}-{maxPalabras}
+                    {t("words_counter_label")} {numPalabras} / {minPalabras}-{maxPalabras}
                   </div>
                 </div>
 
@@ -455,7 +671,7 @@ export default function EstudiantePage() {
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "1.25rem" }}>
                   <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                    {dentroDelRango ? "✅ Longitud adecuada para entrega" : `⚠️ Debe contener entre ${minPalabras} y ${maxPalabras} palabras`}
+                    {dentroDelRango ? t("valid_length_msg") : `${t("invalid_length_msg")} ${minPalabras} y ${maxPalabras} ${t("words_required")}`}
                   </span>
 
                   <button
@@ -470,7 +686,7 @@ export default function EstudiantePage() {
                     }}
                   >
                     <Send size={16} />
-                    <span>Enviar para Evaluación</span>
+                    <span>{t("btn_submit_eval")}</span>
                   </button>
                 </div>
               </section>
@@ -482,18 +698,18 @@ export default function EstudiantePage() {
             <section className="dashboard-content">
               <div style={{ marginBottom: "1.5rem" }}>
                 <h3 style={{ color: "var(--navy-accent)", fontSize: "1.25rem", fontWeight: "700" }}>
-                  Historial de Ensayos y Calificaciones
+                  {t("history_title")}
                 </h3>
                 <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                  Registro de ensayos enviados y retroalimentaciones pedagógicas recibidas.
+                  {t("history_desc")}
                 </p>
               </div>
 
               <div style={{ textAlign: "center", padding: "3rem 1rem", color: "var(--text-muted)" }}>
                 <History size={40} color="#94A3B8" style={{ margin: "0 auto 0.75rem auto" }} />
-                <p style={{ fontWeight: "600", fontSize: "1rem" }}>Aún no tienes ensayos enviados.</p>
+                <p style={{ fontWeight: "600", fontSize: "1rem" }}>{t("no_history_title")}</p>
                 <p style={{ fontSize: "0.85rem", marginTop: "0.25rem" }}>
-                  Selecciona una consigna activa y redacta tu primer ensayo para recibir evaluación formativa.
+                  {t("no_history_desc")}
                 </p>
               </div>
             </section>

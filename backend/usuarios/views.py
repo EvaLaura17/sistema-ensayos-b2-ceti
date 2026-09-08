@@ -217,3 +217,55 @@ class RestablecerPasswordView(views.APIView):
             {"detail": "¡Contraseña actualizada exitosamente! Ya puedes iniciar sesión con tu nueva clave."},
             status=status.HTTP_200_OK
         )
+
+
+class CambiarPasswordView(views.APIView):
+    """
+    Permite a un usuario autenticado cambiar su contraseña actual por una nueva.
+    """
+    def post(self, request):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return response.Response(
+                {"detail": "Debe iniciar sesión para cambiar su contraseña."},
+                status=status.HTTP_401_UNAUTHORIZED
+            )
+
+        password_actual = request.data.get("password_actual", "").strip()
+        nueva_password = request.data.get("nueva_password", "").strip()
+        confirmar_password = request.data.get("confirmar_password", "").strip()
+
+        if not nueva_password:
+            return response.Response(
+                {"detail": "Debe ingresar una nueva contraseña."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if len(nueva_password) < 6:
+            return response.Response(
+                {"detail": "La nueva contraseña debe tener al menos 6 caracteres."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if confirmar_password and nueva_password != confirmar_password:
+            return response.Response(
+                {"detail": "Las contraseñas no coinciden."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Si envía contraseña actual, validar que sea correcta
+        if password_actual:
+            if not user.check_password(password_actual):
+                return response.Response(
+                    {"detail": "La contraseña actual ingresada es incorrecta."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        user.set_password(nueva_password)
+        user.save()
+
+        return response.Response(
+            {"detail": "¡Contraseña actualizada exitosamente! Recuerda utilizar tu nueva clave en tu próximo ingreso."},
+            status=status.HTTP_200_OK
+        )
+
