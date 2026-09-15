@@ -23,7 +23,9 @@ import {
   CheckCircle2,
   X,
   ShieldCheck,
-  Menu
+  Menu,
+  Eye,
+  AlertTriangle
 } from "lucide-react";
 
 export default function EstudiantePage() {
@@ -35,11 +37,18 @@ export default function EstudiantePage() {
   // State: Datos de la BD
   const [consignas, setConsignas] = useState([]);
   const [grupos, setGrupos] = useState([]);
+  const [misEnsayos, setMisEnsayos] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // State para redactor
   const [consignaSeleccionada, setConsignaSeleccionada] = useState(null);
   const [textoEnsayo, setTextoEnsayo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [errorEnvio, setErrorEnvio] = useState("");
+  const [envioExitoso, setEnvioExitoso] = useState(null);
+
+  // State: Modal ver detalle de ensayo en historial
+  const [ensayoDetalleModal, setEnsayoDetalleModal] = useState(null);
 
   // State: Modal Cambiar Contraseña
   const [mostrarCambiarPassword, setMostrarCambiarPassword] = useState(false);
@@ -57,14 +66,18 @@ export default function EstudiantePage() {
   async function cargarDatosEstudiante() {
     setLoading(true);
     try {
-      const [resConsignas, resGrupos] = await Promise.all([
+      const [resConsignas, resGrupos, resEnsayos] = await Promise.all([
         api.get("consignas/").catch(() => ({ data: [] })),
         api.get("grupos/").catch(() => ({ data: [] })),
+        api.get("ensayos/mis-entregas/").catch(() => api.get("ensayos/").catch(() => ({ data: [] }))),
       ]);
-      setConsignas(resConsignas.data || []);
+      const listaConsignas = resConsignas.data || [];
+      setConsignas(listaConsignas);
       setGrupos(resGrupos.data || []);
-      if (resConsignas.data && resConsignas.data.length > 0) {
-        setConsignaSeleccionada(resConsignas.data[0]);
+      setMisEnsayos(resEnsayos.data || []);
+
+      if (listaConsignas.length > 0) {
+        setConsignaSeleccionada(listaConsignas[0]);
       }
     } catch (err) {
       console.error("Error al cargar datos del estudiante:", err);
@@ -81,11 +94,60 @@ export default function EstudiantePage() {
   const numPalabras = contarPalabras(textoEnsayo);
   const minPalabras = consignaSeleccionada?.palabras_minimas || 150;
   const maxPalabras = consignaSeleccionada?.palabras_maximas || 200;
-  const dentroDelRango = numPalabras >= minPalabras && numPalabras <= maxPalabras;
+  const esMenorQueMinimo = numPalabras < minPalabras;
+  const esMayorQueMaximo = numPalabras > maxPalabras;
+  const dentroDelRango = !esMenorQueMinimo && !esMayorQueMaximo;
 
   function handleIniciarRedaccion(consigna) {
     setConsignaSeleccionada(consigna);
+    setErrorEnvio("");
     setActiveTab("redaccion");
+  }
+
+  async function handleEnviarEnsayo(e) {
+    if (e) e.preventDefault();
+    if (!consignaSeleccionada) {
+      setErrorEnvio(t("select_consigna_msg"));
+      return;
+    }
+
+    if (numPalabras < minPalabras) {
+      setErrorEnvio(
+        t("words_missing_for_min")
+          .replace("{count}", String(minPalabras - numPalabras))
+          .replace("{min}", String(minPalabras))
+      );
+      return;
+    }
+
+    setEnviando(true);
+    setErrorEnvio("");
+    try {
+      // Regla Actividad 8: fuente="TEXTO_DIRECTO" y tipo_test="PRACTICA" fijados automáticamente
+      const payload = {
+        consigna: consignaSeleccionada.id,
+        texto: textoEnsayo.trim(),
+        fuente: "TEXTO_DIRECTO",
+        tipo_test: "PRACTICA",
+      };
+
+      const res = await api.post("ensayos/", payload);
+      const nuevoEnsayo = res.data;
+
+      // Actualizar listado local de entregas y mostrar confirmación visual
+      setMisEnsayos((prev) => [nuevoEnsayo, ...prev]);
+      setEnvioExitoso(nuevoEnsayo);
+      setTextoEnsayo("");
+    } catch (err) {
+      console.error("Error al enviar ensayo:", err);
+      const msg =
+        err.response?.data?.detail ||
+        (Array.isArray(err.response?.data?.texto) ? err.response?.data?.texto[0] : null) ||
+        t("essay_submission_failed");
+      setErrorEnvio(msg);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   async function handleCambiarPassword(e) {
@@ -305,6 +367,254 @@ export default function EstudiantePage() {
           </div>
         )}
 
+        {/* Modal Flotante: Confirmación de Envío Exitoso */}
+        {envioExitoso && (
+          <div style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            background: "rgba(15, 23, 42, 0.65)",
+            backdropFilter: "blur(5px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "1rem"
+          }}>
+            <div style={{
+              background: "#FFFFFF",
+              borderRadius: "1.1rem",
+              width: "100%",
+              maxWidth: "520px",
+              padding: "2.25rem",
+              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+              textAlign: "center"
+            }}>
+              <div style={{
+                width: "64px",
+                height: "64px",
+                borderRadius: "50%",
+                background: "#DCFCE7",
+                color: "#16A34A",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                margin: "0 auto 1.25rem auto"
+              }}>
+                <CheckCircle2 size={36} />
+              </div>
+
+              <h3 style={{ fontSize: "1.35rem", fontWeight: "800", color: "var(--text-main)", marginBottom: "0.5rem" }}>
+                {t("essay_submitted_success")}
+              </h3>
+
+              <p style={{ fontSize: "0.9rem", color: "var(--text-muted)", marginBottom: "1.5rem", lineHeight: "1.5" }}>
+                {t("essay_submitted_success_desc")}
+              </p>
+
+              <div style={{
+                background: "#F8FAFC",
+                border: "1px solid #E2E8F0",
+                borderRadius: "0.75rem",
+                padding: "1.1rem",
+                textAlign: "left",
+                marginBottom: "1.75rem",
+                display: "flex",
+                flexDirection: "column",
+                gap: "0.45rem",
+                fontSize: "0.85rem"
+              }}>
+                <div>
+                  <strong style={{ color: "var(--text-main)" }}>{t("submitted_topic_label")}</strong>{" "}
+                  <span>{envioExitoso.consigna_titulo || consignaSeleccionada?.titulo}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                  <div>
+                    <strong style={{ color: "var(--text-main)" }}>{t("submitted_words_count")}</strong>{" "}
+                    <span style={{ fontWeight: "700", color: "var(--vino-primary)" }}>{envioExitoso.total_palabras} {t("words_label")}</span>
+                  </div>
+                  <div>
+                    <strong style={{ color: "var(--text-main)" }}>{t("submitted_type_label")}</strong>{" "}
+                    <span className="badge" style={{ margin: 0, padding: "0.15rem 0.5rem", fontSize: "0.72rem" }}>
+                      ✍️ {t("direct_text_badge")}
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <strong style={{ color: "var(--text-main)" }}>{t("table_test_type")}:</strong>{" "}
+                  <span style={{ color: "#475569", fontWeight: "600" }}>{t("test_practice_badge")}</span>
+                </div>
+              </div>
+
+              <div style={{ display: "flex", gap: "0.75rem", justifyContent: "center" }}>
+                <button
+                  onClick={() => {
+                    setEnvioExitoso(null);
+                    setActiveTab("historial");
+                  }}
+                  className="btn-primary"
+                  style={{
+                    margin: 0,
+                    padding: "0.75rem 1.4rem",
+                    fontSize: "0.88rem",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.45rem"
+                  }}
+                >
+                  <History size={16} />
+                  <span>{t("btn_view_in_history")}</span>
+                </button>
+
+                <button
+                  onClick={() => setEnvioExitoso(null)}
+                  style={{
+                    background: "#F1F5F9",
+                    border: "1px solid #CBD5E1",
+                    color: "var(--text-main)",
+                    borderRadius: "0.65rem",
+                    padding: "0.75rem 1.25rem",
+                    fontSize: "0.88rem",
+                    cursor: "pointer",
+                    fontWeight: "600"
+                  }}
+                >
+                  {t("btn_write_another")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Flotante: Ver Detalle del Ensayo Entregado */}
+        {ensayoDetalleModal && (
+          <div style={{
+            position: "fixed",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            background: "rgba(15, 23, 42, 0.6)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: "1rem"
+          }}>
+            <div style={{
+              background: "#FFFFFF",
+              borderRadius: "1rem",
+              width: "100%",
+              maxWidth: "680px",
+              maxHeight: "90vh",
+              display: "flex",
+              flexDirection: "column",
+              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+              overflow: "hidden"
+            }}>
+              <div style={{
+                padding: "1.25rem 1.5rem",
+                borderBottom: "1px solid #E2E8F0",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}>
+                <div>
+                  <h3 style={{ fontSize: "1.15rem", fontWeight: "800", color: "var(--vino-primary)", marginBottom: "0.2rem" }}>
+                    {t("history_modal_title")}
+                  </h3>
+                  <p style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                    {ensayoDetalleModal.consigna_titulo || "Tema de Ensayo"}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setEnsayoDetalleModal(null)}
+                  style={{ background: "none", border: "none", color: "#94A3B8", cursor: "pointer", padding: "0.25rem" }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <div style={{ padding: "1.5rem", overflowY: "auto", flex: 1 }}>
+                <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1.25rem" }}>
+                  <span className="badge" style={{ margin: 0 }}>
+                    ✍️ {ensayoDetalleModal.fuente === "TEXTO_DIRECTO" ? t("direct_text_badge") : ensayoDetalleModal.fuente}
+                  </span>
+                  <span className="chip-btn" style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }}>
+                    📏 {ensayoDetalleModal.total_palabras} {t("words_label")}
+                  </span>
+                  <span className="chip-btn" style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }}>
+                    🏷️ {ensayoDetalleModal.tipo_test || "PRACTICA"}
+                  </span>
+                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginLeft: "auto", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                    <Clock size={14} />
+                    {new Date(ensayoDetalleModal.fecha_entrega).toLocaleString()}
+                  </span>
+                </div>
+
+                <div style={{ marginBottom: "1rem" }}>
+                  <label style={{ fontSize: "0.8rem", fontWeight: "700", color: "var(--text-muted)", display: "block", marginBottom: "0.5rem" }}>
+                    {t("modal_essay_text")}
+                  </label>
+                  <div style={{
+                    background: "#F8FAFC",
+                    border: "1px solid #E2E8F0",
+                    borderRadius: "0.65rem",
+                    padding: "1.25rem",
+                    fontSize: "0.92rem",
+                    lineHeight: "1.65",
+                    whiteSpace: "pre-wrap",
+                    color: "var(--text-main)",
+                    fontFamily: "inherit",
+                    maxHeight: "360px",
+                    overflowY: "auto"
+                  }}>
+                    {ensayoDetalleModal.texto}
+                  </div>
+                </div>
+
+                {/* Si tiene evaluación */}
+                {ensayoDetalleModal.evaluacion && (
+                  <div style={{ marginTop: "1.25rem", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: "0.65rem", padding: "1.25rem" }}>
+                    <h4 style={{ fontSize: "0.95rem", fontWeight: "800", color: "#15803D", marginBottom: "0.5rem", display: "flex", alignItems: "center", gap: "0.4rem" }}>
+                      <CheckCircle2 size={16} />
+                      {t("modal_ai_results")}
+                    </h4>
+                    <p style={{ fontSize: "0.85rem", color: "#166534" }}>
+                      <strong>{t("modal_error_index")}</strong> {ensayoDetalleModal.evaluacion.indice_error}
+                    </p>
+                    {ensayoDetalleModal.evaluacion.retroalimentacion_general && (
+                      <p style={{ fontSize: "0.82rem", color: "#166534", marginTop: "0.5rem" }}>
+                        <strong>{t("modal_feedback")}</strong> {ensayoDetalleModal.evaluacion.retroalimentacion_general}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ padding: "1rem 1.5rem", borderTop: "1px solid #E2E8F0", textAlign: "right" }}>
+                <button
+                  onClick={() => setEnsayoDetalleModal(null)}
+                  style={{
+                    background: "#F1F5F9",
+                    border: "1px solid #CBD5E1",
+                    borderRadius: "0.55rem",
+                    padding: "0.55rem 1.25rem",
+                    fontSize: "0.85rem",
+                    cursor: "pointer",
+                    fontWeight: "600"
+                  }}
+                >
+                  {t("close")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <main className="page-body">
           {/* ===================== TAB 1: DASHBOARD ===================== */}
           {activeTab === "dashboard" && (
@@ -327,7 +637,7 @@ export default function EstudiantePage() {
                   </div>
                   <div className="kpi-content">
                     <span className="kpi-title">{t("kpi_submitted_essays")}</span>
-                    <span className="kpi-value">0</span>
+                    <span className="kpi-value">{misEnsayos.length}</span>
                   </div>
                 </div>
 
@@ -596,9 +906,33 @@ export default function EstudiantePage() {
             <div style={{ display: "grid", gridTemplateColumns: "340px 1fr", gap: "1.75rem", alignItems: "start" }}>
               {/* Selector de Consigna / Instrucciones */}
               <section className="dashboard-content">
-                <h3 style={{ color: "var(--navy-accent)", fontSize: "1.1rem", fontWeight: "700", marginBottom: "0.75rem" }}>
-                  {t("task_instructions_title")}
-                </h3>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
+                  <h3 style={{ color: "var(--navy-accent)", fontSize: "1.1rem", fontWeight: "700" }}>
+                    {t("task_instructions_title")}
+                  </h3>
+                  {consignas.length > 1 && (
+                    <select
+                      value={consignaSeleccionada?.id || ""}
+                      onChange={(e) => {
+                        const encontrada = consignas.find((c) => c.id === e.target.value);
+                        if (encontrada) setConsignaSeleccionada(encontrada);
+                      }}
+                      style={{
+                        fontSize: "0.75rem",
+                        padding: "0.25rem 0.5rem",
+                        borderRadius: "0.4rem",
+                        border: "1px solid #CBD5E1",
+                        background: "#FFFFFF",
+                        color: "var(--text-main)",
+                        maxWidth: "130px"
+                      }}
+                    >
+                      {consignas.map((c) => (
+                        <option key={c.id} value={c.id}>{c.titulo}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
 
                 {consignaSeleccionada ? (
                   <div>
@@ -615,9 +949,15 @@ export default function EstudiantePage() {
                       </p>
                     </div>
 
-                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", display: "flex", flexDirection: "column", gap: "0.45rem", background: "#FFFFFF", border: "1px solid #F1F5F9", borderRadius: "0.5rem", padding: "0.85rem" }}>
                       <div><strong>{t("course_label")}</strong> {consignaSeleccionada.grupo_nombre || t("my_b2_course")}</div>
                       <div><strong>{t("limit_label")}</strong> {minPalabras} {t("words_to")} {maxPalabras} {t("words_range")}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", marginTop: "0.25rem" }}>
+                        <strong>{t("submitted_type_label")}</strong>
+                        <span style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--vino-primary)", background: "var(--vino-subtle)", padding: "0.15rem 0.45rem", borderRadius: "0.35rem" }}>
+                          ✍️ {t("direct_text_badge")}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 ) : (
@@ -637,56 +977,109 @@ export default function EstudiantePage() {
                     </p>
                   </div>
 
-                  {/* Contador de Palabras */}
+                  {/* Contador de Palabras en Tiempo Real */}
                   <div
                     style={{
-                      background: dentroDelRango ? "#F0FDF4" : "#FFFBEB",
-                      border: `1px solid ${dentroDelRango ? "#BBF7D0" : "#FDE68A"}`,
-                      color: dentroDelRango ? "#15803D" : "#B45309",
-                      padding: "0.4rem 0.8rem",
-                      borderRadius: "0.5rem",
-                      fontSize: "0.82rem",
-                      fontWeight: "700"
+                      background: esMenorQueMinimo ? "#FEF2F2" : esMayorQueMaximo ? "#FFFBEB" : "#F0FDF4",
+                      border: `1px solid ${esMenorQueMinimo ? "#FECACA" : esMayorQueMaximo ? "#FDE68A" : "#BBF7D0"}`,
+                      color: esMenorQueMinimo ? "#DC2626" : esMayorQueMaximo ? "#B45309" : "#15803D",
+                      padding: "0.45rem 0.9rem",
+                      borderRadius: "0.6rem",
+                      fontSize: "0.85rem",
+                      fontWeight: "700",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.4rem",
+                      transition: "all 0.2s ease"
                     }}
                   >
-                    {t("words_counter_label")} {numPalabras} / {minPalabras}-{maxPalabras}
+                    {esMenorQueMinimo && <AlertCircle size={15} />}
+                    {esMayorQueMaximo && <AlertTriangle size={15} />}
+                    {dentroDelRango && <CheckCircle2 size={15} />}
+                    <span>{t("words_counter_label")} {numPalabras} / {minPalabras}-{maxPalabras}</span>
                   </div>
                 </div>
+
+                {errorEnvio && (
+                  <div className="alert-error" style={{ marginBottom: "1rem", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                    <AlertCircle size={16} />
+                    <span>{errorEnvio}</span>
+                  </div>
+                )}
+
+                {/* Advertencia visual si supera el máximo pero permite envío */}
+                {esMayorQueMaximo && (
+                  <div style={{
+                    background: "#FFFBEB",
+                    border: "1px solid #FDE68A",
+                    color: "#92400E",
+                    padding: "0.75rem 1rem",
+                    borderRadius: "0.6rem",
+                    fontSize: "0.82rem",
+                    marginBottom: "1rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.5rem"
+                  }}>
+                    <AlertTriangle size={16} color="#D97706" />
+                    <span>
+                      {t("words_over_max_warning")
+                        .replace("{num}", String(numPalabras))
+                        .replace("{max}", String(maxPalabras))}
+                    </span>
+                  </div>
+                )}
 
                 <textarea
                   className="input-field"
                   rows={14}
                   value={textoEnsayo}
-                  onChange={(e) => setTextoEnsayo(e.target.value)}
+                  onChange={(e) => {
+                    setTextoEnsayo(e.target.value);
+                    if (errorEnvio) setErrorEnvio("");
+                  }}
                   placeholder="Type your essay here in English (Introduction, Body Paragraphs, Conclusion)..."
                   style={{
                     fontFamily: "inherit",
                     fontSize: "0.95rem",
-                    lineHeight: "1.6",
-                    padding: "1rem",
-                    minHeight: "320px",
+                    lineHeight: "1.65",
+                    padding: "1.1rem",
+                    minHeight: "340px",
                     resize: "vertical"
                   }}
                 />
 
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "1.25rem" }}>
-                  <span style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
-                    {dentroDelRango ? t("valid_length_msg") : `${t("invalid_length_msg")} ${minPalabras} y ${maxPalabras} ${t("words_required")}`}
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "1.25rem", flexWrap: "wrap", gap: "0.75rem" }}>
+                  <span style={{ fontSize: "0.82rem", color: esMenorQueMinimo ? "#DC2626" : esMayorQueMaximo ? "#B45309" : "#16A34A", fontWeight: "600" }}>
+                    {esMenorQueMinimo && (
+                      t("words_missing_for_min")
+                        .replace("{count}", String(minPalabras - numPalabras))
+                        .replace("{min}", String(minPalabras))
+                    )}
+                    {dentroDelRango && (
+                      t("words_optimal_msg").replace("{num}", String(numPalabras))
+                    )}
+                    {esMayorQueMaximo && (
+                      `⚠️ ${numPalabras} palabras (${numPalabras - maxPalabras} por encima del límite sugerido)`
+                    )}
                   </span>
 
                   <button
-                    disabled={numPalabras === 0}
+                    onClick={handleEnviarEnsayo}
+                    disabled={esMenorQueMinimo || enviando}
                     className="btn-primary"
                     style={{
                       margin: 0,
-                      padding: "0.7rem 1.4rem",
+                      padding: "0.7rem 1.5rem",
                       display: "inline-flex",
                       alignItems: "center",
-                      gap: "0.45rem"
+                      gap: "0.5rem",
+                      opacity: (esMenorQueMinimo || enviando) ? 0.6 : 1,
+                      cursor: (esMenorQueMinimo || enviando) ? "not-allowed" : "pointer"
                     }}
                   >
                     <Send size={16} />
-                    <span>{t("btn_submit_eval")}</span>
+                    <span>{enviando ? t("submitting_essay") : t("btn_submit_eval")}</span>
                   </button>
                 </div>
               </section>
@@ -696,22 +1089,120 @@ export default function EstudiantePage() {
           {/* ===================== TAB 4: HISTORIAL ===================== */}
           {activeTab === "historial" && (
             <section className="dashboard-content">
-              <div style={{ marginBottom: "1.5rem" }}>
-                <h3 style={{ color: "var(--navy-accent)", fontSize: "1.25rem", fontWeight: "700" }}>
-                  {t("history_title")}
-                </h3>
-                <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-                  {t("history_desc")}
-                </p>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1.5rem" }}>
+                <div>
+                  <h3 style={{ color: "var(--navy-accent)", fontSize: "1.25rem", fontWeight: "700" }}>
+                    {t("history_title")}
+                  </h3>
+                  <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+                    {t("history_desc")}
+                  </p>
+                </div>
+                <button
+                  onClick={cargarDatosEstudiante}
+                  className="chip-btn"
+                  style={{ cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "0.4rem" }}
+                >
+                  <History size={14} />
+                  <span>{misEnsayos.length} {t("history_total_essays")}</span>
+                </button>
               </div>
 
-              <div style={{ textAlign: "center", padding: "3rem 1rem", color: "var(--text-muted)" }}>
-                <History size={40} color="#94A3B8" style={{ margin: "0 auto 0.75rem auto" }} />
-                <p style={{ fontWeight: "600", fontSize: "1rem" }}>{t("no_history_title")}</p>
-                <p style={{ fontSize: "0.85rem", marginTop: "0.25rem" }}>
-                  {t("no_history_desc")}
-                </p>
-              </div>
+              {loading ? (
+                <p style={{ color: "var(--text-muted)", textAlign: "center", padding: "2rem" }}>{t("loading_consignas")}</p>
+              ) : misEnsayos.length === 0 ? (
+                <div style={{ textAlign: "center", padding: "3.5rem 1rem", color: "var(--text-muted)" }}>
+                  <History size={44} color="#94A3B8" style={{ margin: "0 auto 0.75rem auto" }} />
+                  <p style={{ fontWeight: "600", fontSize: "1.05rem" }}>{t("no_history_title")}</p>
+                  <p style={{ fontSize: "0.85rem", marginTop: "0.35rem", maxWidth: "460px", margin: "0.35rem auto 1.5rem auto" }}>
+                    {t("no_history_desc")}
+                  </p>
+                  <button
+                    onClick={() => setActiveTab("redaccion")}
+                    className="btn-primary"
+                    style={{ margin: "0 auto", padding: "0.65rem 1.25rem", fontSize: "0.85rem" }}
+                  >
+                    {t("btn_start_writing")}
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                  {misEnsayos.map((ensayo) => (
+                    <div
+                      key={ensayo.id}
+                      style={{
+                        background: "#FFFFFF",
+                        border: "1px solid var(--border-light)",
+                        borderLeft: "4px solid var(--vino-primary)",
+                        borderRadius: "0.75rem",
+                        padding: "1.25rem 1.4rem",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: "1rem",
+                        flexWrap: "wrap",
+                        boxShadow: "0 1px 3px rgba(0,0,0,0.04)"
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: "260px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.35rem" }}>
+                          <span className="badge" style={{ margin: 0, padding: "0.15rem 0.5rem", fontSize: "0.72rem" }}>
+                            ✍️ {ensayo.fuente === "TEXTO_DIRECTO" ? t("direct_text_badge") : ensayo.fuente}
+                          </span>
+                          <span style={{ fontSize: "0.75rem", color: "#64748B", fontWeight: "600" }}>
+                            • {ensayo.tipo_test || "PRACTICA"}
+                          </span>
+                          <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginLeft: "auto" }}>
+                            📅 {new Date(ensayo.fecha_entrega).toLocaleDateString()} {new Date(ensayo.fecha_entrega).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                          </span>
+                        </div>
+
+                        <h4 style={{ fontSize: "1.05rem", fontWeight: "700", color: "var(--text-main)", marginBottom: "0.35rem" }}>
+                          {ensayo.consigna_titulo || "Tema de Ensayo"}
+                        </h4>
+
+                        <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                          <span>📏 <strong>{ensayo.total_palabras}</strong> {t("words_label")}</span>
+                          {ensayo.paralelo_nombre && <span>👥 {ensayo.paralelo_nombre}</span>}
+                        </p>
+                      </div>
+
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                        {ensayo.evaluacion ? (
+                          <span style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", color: "#15803D", padding: "0.35rem 0.75rem", borderRadius: "0.5rem", fontSize: "0.8rem", fontWeight: "700" }}>
+                            ✓ {t("history_status_evaluated")} (IE: {ensayo.evaluacion.indice_error})
+                          </span>
+                        ) : (
+                          <span style={{ background: "#FEF3C7", border: "1px solid #FDE68A", color: "#D97706", padding: "0.35rem 0.75rem", borderRadius: "0.5rem", fontSize: "0.8rem", fontWeight: "700" }}>
+                            ⏳ {t("history_status_delivered")}
+                          </span>
+                        )}
+
+                        <button
+                          onClick={() => setEnsayoDetalleModal(ensayo)}
+                          style={{
+                            background: "#F8FAFC",
+                            border: "1.5px solid #CBD5E1",
+                            color: "var(--navy-accent)",
+                            padding: "0.5rem 0.9rem",
+                            borderRadius: "0.55rem",
+                            fontSize: "0.82rem",
+                            fontWeight: "700",
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.35rem",
+                            transition: "all 0.15s ease"
+                          }}
+                        >
+                          <Eye size={15} />
+                          <span>{t("history_view_detail")}</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
         </main>
@@ -719,3 +1210,4 @@ export default function EstudiantePage() {
     </div>
   );
 }
+
