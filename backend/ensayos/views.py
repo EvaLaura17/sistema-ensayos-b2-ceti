@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from django.db import connection
 from django.core.mail import send_mail
 from django.conf import settings
-from usuarios.permissions import EsDocente, EsEstudiante, EsDocenteOEstudianteLectura
+from usuarios.permissions import EsDocente, EsEstudiante, EsDocenteOEstudianteLectura, EsDocenteOEstudianteEntrega
 from usuarios.models import Usuario, Rol
 from .models import Consigna, Paralelo, Ensayo
 from .serializers import ConsignaSerializer, ParaleloSerializer, EnsayoSerializer
@@ -372,7 +372,7 @@ class ConsignaViewSet(viewsets.ModelViewSet):
 
 class EnsayoViewSet(viewsets.ModelViewSet):
     serializer_class = EnsayoSerializer
-    permission_classes = [EsDocenteOEstudianteLectura]
+    permission_classes = [EsDocenteOEstudianteEntrega]
 
     def get_queryset(self):
         user = self.request.user
@@ -400,8 +400,16 @@ class EnsayoViewSet(viewsets.ModelViewSet):
         return Ensayo.objects.filter(estudiante=user).select_related('consigna', 'estudiante').order_by("-fecha_entrega")
 
     def perform_create(self, serializer):
-        # Asignar automáticamente el estudiante autenticado
-        serializer.save(estudiante=self.request.user)
+        user = self.request.user
+        if user.rol and user.rol.nombre == "ESTUDIANTE":
+            # El estudiante siempre envía con fuente TEXTO_DIRECTO y tipo_test PRACTICA en este módulo
+            serializer.save(
+                estudiante=user,
+                fuente="TEXTO_DIRECTO",
+                tipo_test="PRACTICA"
+            )
+        else:
+            serializer.save(estudiante=user)
 
     @action(detail=False, methods=['get'], url_path='mis-entregas')
     def mis_entregas(self, request):
