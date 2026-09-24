@@ -12,7 +12,13 @@ class Paralelo(models.Model):
         related_name='paralelos_docente'
     )
     nombre = models.CharField(max_length=50)
-    nivel_mcer = models.CharField(max_length=10, default="B2")
+    nivel_mcer = models.CharField(max_length=20, default="6.1")
+    modalidad = models.CharField(max_length=20, default="REGULAR")  # REGULAR o ACELERADO
+    bimestre = models.CharField(max_length=50, default="Bimestre I")  # Bimestre I, II, III, IV, V, VI
+    mes = models.CharField(max_length=30, default="Bimestre Completo", blank=True, null=True)  # Bimestre Completo, Mes 1, Mes 2
+    gestion = models.IntegerField(default=2026)
+    horario = models.CharField(max_length=100, default="07:00 - 08:30", blank=True, null=True)
+    dias = models.CharField(max_length=50, default="Lunes a Viernes", blank=True, null=True)
     activo = models.BooleanField(default=True)
     creado_en = models.DateTimeField(auto_now_add=True, db_column='creado_en', null=True, blank=True)
 

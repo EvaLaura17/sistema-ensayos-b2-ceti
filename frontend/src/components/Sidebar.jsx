@@ -1,4 +1,4 @@
-import { LayoutDashboard, FileText, Users, LogOut, GraduationCap, PenTool, History, BookOpen, FolderCheck } from "lucide-react";
+import { LayoutDashboard, FileText, Users, LogOut, GraduationCap, PenTool, History, BookOpen, FolderCheck, Layers, ShieldCheck } from "lucide-react";
 import { useContext } from "react";
 import { AuthContext } from "../context/AuthContext";
 import { LanguageContext } from "../context/LanguageContext";
@@ -14,7 +14,35 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen = true }) {
     navigate("/login");
   }
 
+  const isAdmin = user?.rol === "ADMINISTRADOR";
   const isDocente = user?.rol === "DOCENTE";
+
+  const adminMenuItems = [
+    {
+      id: "dashboard",
+      label: t("admin_sidebar_dashboard"),
+      icon: LayoutDashboard,
+      description: t("admin_sidebar_dashboard_desc")
+    },
+    {
+      id: "docentes",
+      label: t("admin_sidebar_docentes"),
+      icon: Users,
+      description: t("admin_sidebar_docentes_desc")
+    },
+    {
+      id: "cursos",
+      label: t("admin_sidebar_cursos"),
+      icon: Layers,
+      description: t("admin_sidebar_cursos_desc")
+    },
+    {
+      id: "asignaciones",
+      label: t("admin_sidebar_asignaciones"),
+      icon: GraduationCap,
+      description: t("admin_sidebar_asignaciones_desc")
+    }
+  ];
 
   const docenteMenuItems = [
     {
@@ -70,7 +98,7 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen = true }) {
     }
   ];
 
-  const menuItems = isDocente ? docenteMenuItems : estudianteMenuItems;
+  const menuItems = isAdmin ? adminMenuItems : (isDocente ? docenteMenuItems : estudianteMenuItems);
 
   return (
     <aside className={`sidebar ${!isOpen ? "collapsed" : ""}`}>
@@ -89,7 +117,7 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen = true }) {
       <nav className="sidebar-nav">
         {isOpen && (
           <span className="nav-section-title">
-            {isDocente ? t("panel_docente") : t("panel_estudiante")}
+            {isAdmin ? t("panel_admin") : (isDocente ? t("panel_docente") : t("panel_estudiante"))}
           </span>
         )}
         {menuItems.map((item) => {
@@ -118,14 +146,14 @@ export default function Sidebar({ activeTab, setActiveTab, isOpen = true }) {
 
       {/* User Footer */}
       <div className="sidebar-footer">
-        <div className="user-profile" title={user?.nombre || (isDocente ? t("docente_active") : t("student_active"))}>
-          <div className="user-avatar">
-            {user?.nombre ? user.nombre.charAt(0).toUpperCase() : (isDocente ? "D" : "E")}
+        <div className="user-profile" title={user?.nombre || (isAdmin ? t("admin_active") : (isDocente ? t("docente_active") : t("student_active")))}>
+          <div className="user-avatar" style={isAdmin ? { background: "linear-gradient(135deg, #1E293B, #0F172A)" } : undefined}>
+            {user?.nombre ? user.nombre.charAt(0).toUpperCase() : (isAdmin ? "A" : (isDocente ? "D" : "E"))}
           </div>
           {isOpen && (
             <div className="user-info">
-              <span className="user-name">{user?.nombre || (isDocente ? t("docente_active") : t("student_active"))}</span>
-              <span className="user-role">{isDocente ? t("role_docente") : t("role_estudiante")}</span>
+              <span className="user-name">{user?.nombre || (isAdmin ? t("admin_active") : (isDocente ? t("docente_active") : t("student_active")))}</span>
+              <span className="user-role">{isAdmin ? t("role_admin") : (isDocente ? t("role_docente") : t("role_estudiante"))}</span>
             </div>
           )}
         </div>

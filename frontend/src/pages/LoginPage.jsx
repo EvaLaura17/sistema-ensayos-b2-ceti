@@ -31,7 +31,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const rol = await login(username.trim(), password.trim());
-      if (rol === "DOCENTE") {
+      if (rol === "ADMINISTRADOR") {
+        navigate("/admin");
+      } else if (rol === "DOCENTE") {
         navigate("/docente");
       } else if (rol === "ESTUDIANTE") {
         navigate("/estudiante");

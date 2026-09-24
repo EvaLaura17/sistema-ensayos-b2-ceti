@@ -50,7 +50,9 @@ class ParaleloViewSet(viewsets.ModelViewSet):
         if not user.is_authenticated or not user.rol:
             return Paralelo.objects.none()
 
-        if user.rol.nombre == "DOCENTE":
+        if user.rol.nombre == "ADMINISTRADOR":
+            return Paralelo.objects.all().order_by('-creado_en')
+        elif user.rol.nombre == "DOCENTE":
             return Paralelo.objects.filter(docente=user).order_by('-creado_en')
         elif user.rol.nombre == "ESTUDIANTE":
             with connection.cursor() as cursor:
@@ -61,7 +63,26 @@ class ParaleloViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
+        docente_id = self.request.data.get('docente_id')
+        if user.rol.nombre == "ADMINISTRADOR" and docente_id:
+            try:
+                docente_obj = Usuario.objects.get(pk=docente_id, rol__nombre="DOCENTE")
+                serializer.save(docente=docente_obj)
+                return
+            except Usuario.DoesNotExist:
+                pass
         serializer.save(docente=user)
+
+    def perform_update(self, serializer):
+        docente_id = self.request.data.get('docente_id')
+        if docente_id and self.request.user.rol.nombre == "ADMINISTRADOR":
+            try:
+                docente_obj = Usuario.objects.get(pk=docente_id, rol__nombre="DOCENTE")
+                serializer.save(docente=docente_obj)
+                return
+            except Usuario.DoesNotExist:
+                pass
+        serializer.save()
 
     @action(detail=True, methods=['get', 'post'], url_path='estudiantes')
     def gestionar_estudiantes(self, request, pk=None):

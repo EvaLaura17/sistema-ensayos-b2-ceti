@@ -7,14 +7,25 @@ from usuarios.models import Usuario
 class ParaleloSerializer(serializers.ModelSerializer):
     total_estudiantes = serializers.SerializerMethodField()
     total_consignas = serializers.SerializerMethodField()
+    docente_id = serializers.UUIDField(required=False, allow_null=True, source='docente.id')
+    docente_nombre = serializers.SerializerMethodField()
+    docente_email = serializers.SerializerMethodField()
 
     class Meta:
         model = Paralelo
         fields = [
-            'id', 'nombre', 'nivel_mcer', 'activo',
-            'total_estudiantes', 'total_consignas', 'creado_en'
+            'id', 'nombre', 'nivel_mcer', 'modalidad', 'bimestre', 'mes', 'gestion',
+            'horario', 'dias',
+            'docente_id', 'docente_nombre', 'docente_email',
+            'activo', 'total_estudiantes', 'total_consignas', 'creado_en'
         ]
-        read_only_fields = ['id', 'creado_en', 'total_estudiantes', 'total_consignas']
+        read_only_fields = ['id', 'creado_en', 'total_estudiantes', 'total_consignas', 'docente_nombre', 'docente_email']
+
+    def get_docente_nombre(self, obj):
+        return obj.docente.get_full_name() if obj.docente else "Sin docente"
+
+    def get_docente_email(self, obj):
+        return obj.docente.email if obj.docente else ""
 
     def get_total_estudiantes(self, obj):
         with connection.cursor() as cursor:
