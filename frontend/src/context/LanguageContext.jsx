@@ -178,6 +178,7 @@ export const translations = {
     submitted_date_label: "Fecha de entrega:",
     submitted_type_label: "Tipo de entrega:",
     direct_text_badge: "Texto Directo",
+    pdf_badge: "Documento PDF",
     test_practice_badge: "Práctica",
     essay_submission_failed: "Error al enviar el ensayo. Por favor revisa tu conexión e inténtalo nuevamente.",
 
@@ -204,6 +205,19 @@ export const translations = {
     pwd_btn_save: "Actualizar Contraseña",
     pwd_btn_saving: "Guardando...",
     pwd_btn_cancel: "Cancelar",
+
+    // Administrador
+    role_admin: "ADMINISTRADOR",
+    admin_active: "Administrador Activo",
+    panel_admin: "PANEL ADMINISTRATIVO",
+    admin_sidebar_dashboard: "Dashboard y Métricas",
+    admin_sidebar_dashboard_desc: "Estadísticas globales",
+    admin_sidebar_docentes: "Docentes CETI",
+    admin_sidebar_docentes_desc: "Creación y administración",
+    admin_sidebar_cursos: "Cursos Nivel 6.1 (B2)",
+    admin_sidebar_cursos_desc: "Regulares y acelerados",
+    admin_sidebar_asignaciones: "Asignación Académica",
+    admin_sidebar_asignaciones_desc: "Docentes y sus cursos",
   },
   en: {
     // Header & Brand
@@ -379,6 +393,7 @@ export const translations = {
     submitted_date_label: "Submission date:",
     submitted_type_label: "Submission type:",
     direct_text_badge: "Direct Text",
+    pdf_badge: "PDF Document",
     test_practice_badge: "Practice",
     essay_submission_failed: "Error submitting essay. Please check your connection and try again.",
 
@@ -405,6 +420,19 @@ export const translations = {
     pwd_btn_save: "Update Password",
     pwd_btn_saving: "Saving...",
     pwd_btn_cancel: "Cancel",
+
+    // Administrador
+    role_admin: "ADMINISTRATOR",
+    admin_active: "Active Administrator",
+    panel_admin: "ADMINISTRATIVE PANEL",
+    admin_sidebar_dashboard: "Dashboard & Metrics",
+    admin_sidebar_dashboard_desc: "Global statistics",
+    admin_sidebar_docentes: "CETI Teachers",
+    admin_sidebar_docentes_desc: "Creation & management",
+    admin_sidebar_cursos: "Level 6.1 (B2) Courses",
+    admin_sidebar_cursos_desc: "Regular & accelerated",
+    admin_sidebar_asignaciones: "Academic Assignment",
+    admin_sidebar_asignaciones_desc: "Teachers and their courses",
   }
 };
 

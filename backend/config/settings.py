@@ -141,3 +141,12 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'CETI Ensayos <soporte@ceti
 
 # DeepL API Translation Integration
 DEEPL_API_KEY = os.getenv('DEEPL_API_KEY', '')
+
+# Media Files (Carga de PDFs de Ensayos)
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+
+# Parámetros Configurables para Ensayos MCER B2
+ENSAYO_MAX_PDF_SIZE_MB = int(os.getenv('ENSAYO_MAX_PDF_SIZE_MB', 10))
+ENSAYO_MIN_PALABRAS = int(os.getenv('ENSAYO_MIN_PALABRAS', 150))
+ENSAYO_MAX_PALABRAS = int(os.getenv('ENSAYO_MAX_PALABRAS', 200))

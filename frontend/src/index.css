@@ -1,6 +1,6 @@
 :root {
   --font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  
+
   /* Paleta Guindo / Vino Institucional */
   --vino-primary: #7B1832;
   --vino-dark: #581023;
@@ -8,12 +8,12 @@
   --vino-subtle: #FDF2F4;
   --vino-border: rgba(123, 24, 50, 0.2);
   --vino-glow: rgba(123, 24, 50, 0.2);
-  
+
   /* Tonos complementarios del diagrama */
   --navy-accent: #2C3E50;
   --gold-accent: #B45309;
   --teal-accent: #1E6F5C;
-  
+
   /* Fondos y textos */
   --bg-main: #F8F7F5;
   --bg-card: #FFFFFF;
@@ -53,7 +53,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 2rem;
-  background: 
+  background:
     radial-gradient(circle at 10% 20%, rgba(123, 24, 50, 0.06), transparent 45%),
     radial-gradient(circle at 90% 80%, rgba(44, 62, 80, 0.05), transparent 45%),
     #F8F7F5;
@@ -198,6 +198,7 @@ body {
     opacity: 0;
     transform: scale(0.96) translateY(8px);
   }
+
   to {
     opacity: 1;
     transform: scale(1) translateY(0);
@@ -206,6 +207,69 @@ body {
 
 .modal-animate {
   animation: modalFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ==================== SISTEMA GLOBAL DE MODALES ==================== */
+.modal-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  background-color: rgba(15, 23, 42, 0.65) !important;
+  backdrop-filter: blur(5px) !important;
+  -webkit-backdrop-filter: blur(5px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 99999 !important;
+  padding: 1.5rem !important;
+  box-sizing: border-box !important;
+}
+
+.modal-content {
+  background: #FFFFFF !important;
+  border: 1px solid var(--border-light) !important;
+  border-radius: 1.25rem !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
+  width: 100% !important;
+  max-width: 580px !important;
+  max-height: 90vh !important;
+  overflow-y: auto !important;
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  margin: auto !important;
+}
+
+.modal-header {
+  padding: 1.25rem 1.75rem !important;
+  border-bottom: 1px solid var(--border-light) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  background: #FAF9F8 !important;
+  border-radius: 1.25rem 1.25rem 0 0 !important;
+}
+
+.btn-close-modal {
+  background: transparent !important;
+  border: none !important;
+  color: #94A3B8 !important;
+  cursor: pointer !important;
+  padding: 0.45rem !important;
+  border-radius: 0.5rem !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.15s ease !important;
+}
+
+.btn-close-modal:hover {
+  background: #F1F5F9 !important;
+  color: #0F172A !important;
 }
 
 .alert-error {
@@ -604,4 +668,74 @@ body {
   color: var(--navy-accent);
   font-size: 1.2rem;
   margin-bottom: 0.5rem;
+}
+
+/* ==================== SELECT Y FORM CONTROLS FIX ==================== */
+select.input-field,
+.filter-select {
+  height: 42px !important;
+  line-height: normal !important;
+  padding: 0.4rem 0.85rem !important;
+  background-color: #FFFFFF !important;
+  border: 1.5px solid var(--border-light) !important;
+  border-radius: 0.65rem !important;
+  color: var(--text-main) !important;
+  font-size: 0.85rem !important;
+  font-family: inherit !important;
+  font-weight: 600 !important;
+  outline: none !important;
+  cursor: pointer !important;
+  box-sizing: border-box !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  transition: all 0.15s ease !important;
+}
+
+select.input-field:focus,
+.filter-select:focus {
+  border-color: var(--vino-primary) !important;
+  box-shadow: 0 0 0 3px var(--vino-glow) !important;
+}
+
+/* ==================== BADGES DE MODALIDAD CON ESTILO FIRME ==================== */
+.admin-badge-regular {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.35rem !important;
+  background: #FDF2F4 !important;
+  color: #7B1832 !important;
+  border: 1px solid rgba(123, 24, 50, 0.28) !important;
+  padding: 0.25rem 0.65rem !important;
+  border-radius: 0.45rem !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.admin-badge-acelerado {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 0.35rem !important;
+  background: #EFF6FF !important;
+  color: #1D4ED8 !important;
+  border: 1px solid #BFDBFE !important;
+  padding: 0.25rem 0.65rem !important;
+  border-radius: 0.45rem !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+}
+
+.admin-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border-light);
+  border-radius: 0.9rem;
+  padding: 1.35rem;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.admin-card:hover {
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
 }

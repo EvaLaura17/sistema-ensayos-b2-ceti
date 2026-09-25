@@ -50,7 +50,9 @@ class ParaleloViewSet(viewsets.ModelViewSet):
         if not user.is_authenticated or not user.rol:
             return Paralelo.objects.none()
 
-        if user.rol.nombre == "DOCENTE":
+        if user.rol.nombre == "ADMINISTRADOR":
+            return Paralelo.objects.all().order_by('-creado_en')
+        elif user.rol.nombre == "DOCENTE":
             return Paralelo.objects.filter(docente=user).order_by('-creado_en')
         elif user.rol.nombre == "ESTUDIANTE":
             with connection.cursor() as cursor:
@@ -61,7 +63,26 @@ class ParaleloViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
+        docente_id = self.request.data.get('docente_id')
+        if user.rol.nombre == "ADMINISTRADOR" and docente_id:
+            try:
+                docente_obj = Usuario.objects.get(pk=docente_id, rol__nombre="DOCENTE")
+                serializer.save(docente=docente_obj)
+                return
+            except Usuario.DoesNotExist:
+                pass
         serializer.save(docente=user)
+
+    def perform_update(self, serializer):
+        docente_id = self.request.data.get('docente_id')
+        if docente_id and self.request.user.rol.nombre == "ADMINISTRADOR":
+            try:
+                docente_obj = Usuario.objects.get(pk=docente_id, rol__nombre="DOCENTE")
+                serializer.save(docente=docente_obj)
+                return
+            except Usuario.DoesNotExist:
+                pass
+        serializer.save()
 
     @action(detail=True, methods=['get', 'post'], url_path='estudiantes')
     def gestionar_estudiantes(self, request, pk=None):
@@ -133,9 +154,9 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             rol_estudiante, _ = Rol.objects.get_or_create(nombre="ESTUDIANTE")
-            temp_password = generar_password_temporal()
             username_generado = generar_username_estudiante(nombre, ci_input)
             es_nuevo_usuario = False
+            temp_password = None
 
             # 3. Obtener o Crear el Estudiante
             if user_con_ci:
@@ -144,7 +165,7 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                 estudiante.apellido = apellido
                 estudiante.email = email_custom
                 estudiante.activo = True
-                estudiante.set_password(temp_password)
+                # Preservar contraseña existente (no se sobreescribe)
                 estudiante.save()
             elif user_con_email:
                 estudiante = user_con_email
@@ -153,10 +174,11 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                 if ci_int is not None:
                     estudiante.ci = ci_int
                 estudiante.activo = True
-                estudiante.set_password(temp_password)
+                # Preservar contraseña existente (no se sobreescribe)
                 estudiante.save()
             else:
                 es_nuevo_usuario = True
+                temp_password = generar_password_temporal()
                 estudiante = Usuario(
                     nombre=nombre,
                     apellido=apellido,
@@ -176,30 +198,50 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                     ON CONFLICT (estudiante_id, paralelo_id) DO NOTHING;
                 """, [str(estudiante.id), str(paralelo.id)])
 
-            # 5. Enviar correo formal con las credenciales
+            # 5. Enviar correo formal con credenciales (nuevo) o confirmación de inscripción (existente)
             email_enviado = False
             email_destinatario = estudiante.email
             if email_destinatario:
-                asunto = f"CETI • Acceso a la Plataforma de Ensayos ({paralelo.nombre})"
-                mensaje = (
-                    f"Estimado/a {estudiante.get_full_name()},\n\n"
-                    f"Has sido registrado/a en el Sistema Web de Evaluación de Ensayos en Inglés (Nivel B2) "
-                    f"del Centro de Enseñanza y Traducción de Idiomas (CETI) - Univalle.\n\n"
-                    f"Tus datos de acceso iniciales son:\n"
-                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"👤 Usuario de acceso: {username_generado} (o con tu C.I.: {ci_input})\n"
-                    f"📧 Correo registrado: {email_destinatario}\n"
-                    f"🔑 Contraseña Temporal: {temp_password}\n"
-                    f"👥 Paralelo: {paralelo.nombre} ({paralelo.nivel_mcer})\n"
-                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                    f"Instrucciones de primer ingreso:\n"
-                    f"1. Accede a la plataforma web de Ensayos CETI.\n"
-                    f"2. Inicia sesión con tu C.I. o Usuario y la Contraseña Temporal indicada arriba.\n"
-                    f"3. Por seguridad, te recomendamos cambiar tu contraseña temporal desde tu panel de estudiante o mediante la opción de restablecimiento.\n\n"
-                    f"Atentamente,\n"
-                    f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
-                    f"Universidad Privada del Valle"
-                )
+                if es_nuevo_usuario:
+                    asunto = f"CETI • Acceso a la Plataforma de Ensayos ({paralelo.nombre})"
+                    mensaje = (
+                        f"Estimado/a {estudiante.get_full_name()},\n\n"
+                        f"Has sido registrado/a en el Sistema Web de Evaluación de Ensayos en Inglés (Nivel B2) "
+                        f"del Centro de Enseñanza y Traducción de Idiomas (CETI) - Univalle.\n\n"
+                        f"Tus datos de acceso iniciales son:\n"
+                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                        f"👤 Usuario de acceso: {username_generado} (o con tu C.I.: {ci_input})\n"
+                        f"📧 Correo registrado: {email_destinatario}\n"
+                        f"🔑 Contraseña Temporal: {temp_password}\n"
+                        f"👥 Paralelo: {paralelo.nombre} ({paralelo.nivel_mcer})\n"
+                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                        f"Instrucciones de primer ingreso:\n"
+                        f"1. Accede a la plataforma web de Ensayos CETI.\n"
+                        f"2. Inicia sesión con tu C.I. o Usuario y la Contraseña Temporal indicada arriba.\n"
+                        f"3. Por seguridad, te recomendamos cambiar tu contraseña temporal desde tu panel de estudiante o mediante la opción de restablecimiento.\n\n"
+                        f"Atentamente,\n"
+                        f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                        f"Universidad Privada del Valle"
+                    )
+                else:
+                    asunto = f"CETI • Inscripción al Paralelo ({paralelo.nombre})"
+                    mensaje = (
+                        f"Estimado/a {estudiante.get_full_name()},\n\n"
+                        f"Has sido inscrito/a en el paralelo {paralelo.nombre} ({paralelo.nivel_mcer}) "
+                        f"en el Sistema Web de Evaluación de Ensayos en Inglés (CETI - Univalle).\n\n"
+                        f"Tus datos de acceso a la plataforma son:\n"
+                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                        f"👤 Usuario de acceso: {username_generado} (o con tu C.I.: {estudiante.ci or ci_input})\n"
+                        f"📧 Correo registrado: {email_destinatario}\n"
+                        f"🔑 Contraseña: Tu contraseña actual (continúa usando la clave que ya tenías registrada)\n"
+                        f"👥 Paralelo: {paralelo.nombre} ({paralelo.nivel_mcer})\n"
+                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                        f"Si no recuerdas tu contraseña, puedes recuperarla fácilmente usando la opción '¿Olvidaste tu contraseña?' en la pantalla de inicio de sesión.\n\n"
+                        f"Atentamente,\n"
+                        f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                        f"Universidad Privada del Valle"
+                    )
+
                 sender_email = getattr(settings, "EMAIL_HOST_USER", None) or getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
                 try:
                     send_mail(
@@ -210,7 +252,7 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                         fail_silently=False
                     )
                     email_enviado = True
-                    print(f"[CETI Registro Estudiante] Correo con credenciales enviado a {email_destinatario}")
+                    print(f"[CETI Registro Estudiante] Correo enviado a {email_destinatario}")
                 except Exception as err_mail:
                     print(f"[Error Envío Correo CETI Registro]: {err_mail}")
                     email_enviado = False
@@ -223,6 +265,7 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                 'username': username_generado,
                 'ci': str(ci_int) if ci_int is not None else ci_input,
                 'temp_password': temp_password,
+                'es_nuevo_usuario': es_nuevo_usuario,
                 'email_enviado': email_enviado,
                 'activo': estudiante.activo,
                 'fecha_inscripcion': None
@@ -370,9 +413,17 @@ class ConsignaViewSet(viewsets.ModelViewSet):
         serializer.save(paralelo=paralelo)
 
 
+from django.db import transaction
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from .serializers import ConsignaSerializer, ParaleloSerializer, EnsayoSerializer, ExtraerPDFSerializer
+from .pdf_service import extraer_texto_pdf
+from .validators import validar_calidad_ensayo
+
+
 class EnsayoViewSet(viewsets.ModelViewSet):
     serializer_class = EnsayoSerializer
     permission_classes = [EsDocenteOEstudianteEntrega]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
         user = self.request.user
@@ -399,17 +450,62 @@ class EnsayoViewSet(viewsets.ModelViewSet):
         # El estudiante únicamente puede ver sus propios ensayos
         return Ensayo.objects.filter(estudiante=user).select_related('consigna', 'estudiante').order_by("-fecha_entrega")
 
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        """
+        Crea un ensayo garantizando atomicidad transaccional:
+        validación de archivo PDF o texto directo, extracción, control de calidad y persistencia.
+        """
+        return super().create(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         user = self.request.user
+        # Respetar la fuente inferida en la validación (PDF o TEXTO_DIRECTO)
+        fuente = serializer.validated_data.get('fuente', 'TEXTO_DIRECTO')
+        tipo_test = serializer.validated_data.get('tipo_test', 'PRACTICA')
         if user.rol and user.rol.nombre == "ESTUDIANTE":
-            # El estudiante siempre envía con fuente TEXTO_DIRECTO y tipo_test PRACTICA en este módulo
             serializer.save(
                 estudiante=user,
-                fuente="TEXTO_DIRECTO",
-                tipo_test="PRACTICA"
+                fuente=fuente,
+                tipo_test=tipo_test
             )
         else:
-            serializer.save(estudiante=user)
+            serializer.save(
+                estudiante=user,
+                fuente=fuente,
+                tipo_test=tipo_test
+            )
+
+    @action(detail=False, methods=['post'], url_path='extraer-pdf')
+    def extraer_pdf(self, request):
+        """
+        Endpoint auxiliar para carga y previsualización de texto desde un documento PDF.
+        Permite al estudiante verificar el texto extraído y su calidad antes de someterlo formalmente.
+        """
+        serializer = ExtraerPDFSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        archivo = serializer.validated_data['archivo_pdf']
+        consigna_id = serializer.validated_data.get('consigna_id')
+        consigna = None
+        if consigna_id:
+            consigna = Consigna.objects.filter(id=consigna_id).first()
+
+        # Extraer texto del PDF (lanza ValidationError descriptivo si falla)
+        texto_extraido = extraer_texto_pdf(archivo)
+
+        # Control de calidad y conteo de palabras
+        resultado_calidad = validar_calidad_ensayo(texto_extraido, consigna=consigna)
+
+        return Response({
+            "exito": True,
+            "texto_extraido": resultado_calidad['texto_limpio'],
+            "total_palabras": resultado_calidad['total_palabras'],
+            "min_palabras": resultado_calidad['min_palabras'],
+            "max_palabras": resultado_calidad['max_palabras'],
+            "cumple_longitud": resultado_calidad['valido'],
+            "anomalias": resultado_calidad.get('errores', [])
+        }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='mis-entregas')
     def mis_entregas(self, request):
@@ -419,6 +515,7 @@ class EnsayoViewSet(viewsets.ModelViewSet):
         ensayos = Ensayo.objects.filter(estudiante=request.user).order_by("-fecha_entrega")
         serializer = self.get_serializer(ensayos, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
 
 
 from rest_framework.views import APIView

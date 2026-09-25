@@ -5,6 +5,7 @@ import { useContext } from "react";
 import LoginPage from "./pages/LoginPage";
 import DocentePage from "./pages/DocentePage";
 import EstudiantePage from "./pages/EstudiantePage";
+import AdminPage from "./pages/AdminPage";
 
 function ProtectedRoute({ children, allowedRol }) {
   const { user } = useContext(AuthContext);
@@ -12,7 +13,13 @@ function ProtectedRoute({ children, allowedRol }) {
     return <Navigate to="/login" replace />;
   }
   if (allowedRol && user.rol !== allowedRol) {
-    return <Navigate to={user.rol === "DOCENTE" ? "/docente" : "/estudiante"} replace />;
+    if (user.rol === "ADMINISTRADOR") {
+      return <Navigate to="/admin" replace />;
+    } else if (user.rol === "DOCENTE") {
+      return <Navigate to="/docente" replace />;
+    } else {
+      return <Navigate to="/estudiante" replace />;
+    }
   }
   return children;
 }
@@ -24,6 +31,14 @@ export default function App() {
         <Router>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRol="ADMINISTRADOR">
+                <AdminPage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/docente"
             element={

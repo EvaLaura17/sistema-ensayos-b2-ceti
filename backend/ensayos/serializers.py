@@ -7,14 +7,25 @@ from usuarios.models import Usuario
 class ParaleloSerializer(serializers.ModelSerializer):
     total_estudiantes = serializers.SerializerMethodField()
     total_consignas = serializers.SerializerMethodField()
+    docente_id = serializers.UUIDField(required=False, allow_null=True, source='docente.id')
+    docente_nombre = serializers.SerializerMethodField()
+    docente_email = serializers.SerializerMethodField()
 
     class Meta:
         model = Paralelo
         fields = [
-            'id', 'nombre', 'nivel_mcer', 'activo',
-            'total_estudiantes', 'total_consignas', 'creado_en'
+            'id', 'nombre', 'nivel_mcer', 'modalidad', 'bimestre', 'mes', 'gestion',
+            'horario', 'dias',
+            'docente_id', 'docente_nombre', 'docente_email',
+            'activo', 'total_estudiantes', 'total_consignas', 'creado_en'
         ]
-        read_only_fields = ['id', 'creado_en', 'total_estudiantes', 'total_consignas']
+        read_only_fields = ['id', 'creado_en', 'total_estudiantes', 'total_consignas', 'docente_nombre', 'docente_email']
+
+    def get_docente_nombre(self, obj):
+        return obj.docente.get_full_name() if obj.docente else "Sin docente"
+
+    def get_docente_email(self, obj):
+        return obj.docente.email if obj.docente else ""
 
     def get_total_estudiantes(self, obj):
         with connection.cursor() as cursor:
@@ -61,7 +72,13 @@ class ConsignaSerializer(serializers.ModelSerializer):
         return obj.paralelo.nombre if obj.paralelo else None
 
 
+from .pdf_service import extraer_texto_pdf
+from .validators import validar_calidad_ensayo, validar_archivo_pdf
+
+
 class EnsayoSerializer(serializers.ModelSerializer):
+    texto = serializers.CharField(required=False, allow_blank=True)
+    archivo_pdf = serializers.FileField(required=False, allow_null=True)
     consigna_titulo = serializers.SerializerMethodField()
     paralelo_id = serializers.SerializerMethodField()
     paralelo_nombre = serializers.SerializerMethodField()
@@ -86,6 +103,7 @@ class EnsayoSerializer(serializers.ModelSerializer):
             "fuente",
             "archivo_pdf",
             "total_palabras",
+            "estado",
             "tipo_test",
             "fecha_entrega",
             "evaluacion",
@@ -103,6 +121,35 @@ class EnsayoSerializer(serializers.ModelSerializer):
             "fecha_entrega",
             "evaluacion",
         ]
+
+    def validate(self, attrs):
+        consigna = attrs.get('consigna')
+        archivo_pdf = attrs.get('archivo_pdf')
+        texto = attrs.get('texto', '')
+
+        # Caso 1: Se sube un archivo PDF
+        if archivo_pdf:
+            # Extraer texto validando tipo, tamaño, encriptación y texto seleccionable
+            texto_extraido = extraer_texto_pdf(archivo_pdf)
+            attrs['texto'] = texto_extraido
+            attrs['fuente'] = 'PDF'
+        elif not texto or not texto.strip():
+            # Si no hay PDF ni texto ingresado
+            raise serializers.ValidationError({
+                "texto": "Debe ingresar el texto del ensayo o adjuntar un archivo PDF con texto seleccionable."
+            })
+        else:
+            attrs['fuente'] = attrs.get('fuente', 'TEXTO_DIRECTO')
+
+        # Control de calidad y verificación de longitud
+        calidad = validar_calidad_ensayo(attrs['texto'], consigna=consigna)
+        attrs['total_palabras'] = calidad['total_palabras']
+        
+        # Estado inicial garantizado
+        if not attrs.get('estado'):
+            attrs['estado'] = 'ENVIADO'
+
+        return attrs
 
     def get_consigna_titulo(self, obj):
         return obj.consigna.titulo if obj.consigna else None
@@ -136,3 +183,12 @@ class EnsayoSerializer(serializers.ModelSerializer):
                 "fecha_evaluacion": ev.fecha_evaluacion.isoformat() if ev.fecha_evaluacion else None
             }
         return None
+
+
+class ExtraerPDFSerializer(serializers.Serializer):
+    """
+    Serializer para el endpoint de previsualización y extracción rápida de texto desde PDF.
+    """
+    archivo_pdf = serializers.FileField(required=True)
+    consigna_id = serializers.UUIDField(required=False, allow_null=True)
+
