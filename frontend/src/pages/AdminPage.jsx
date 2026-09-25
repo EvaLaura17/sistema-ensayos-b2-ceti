@@ -222,14 +222,17 @@ export default function AdminPage() {
         });
 
         setMostrarModalDocente(false);
-        mostrarNotificacion("Docente registrado exitosamente en el CETI.");
+        const fueNuevo = res.data.es_nuevo !== false;
+        const msg = res.data.detail || (fueNuevo ? "Docente registrado exitosamente en el CETI." : "Docente actualizado (se conservó su contraseña actual).");
+        mostrarNotificacion(msg);
 
-        if (res.data.docente) {
+        if (res.data.docente && res.data.docente.password_inicial) {
           setCredencialesData({
             nombre: res.data.docente.nombre_completo,
             email: res.data.docente.email,
             ci: res.data.docente.ci || "No registrado",
-            password: res.data.docente.password_inicial
+            password: res.data.docente.password_inicial,
+            es_nuevo: fueNuevo
           });
           setCopiado(false);
           setMostrarModalCredenciales(true);

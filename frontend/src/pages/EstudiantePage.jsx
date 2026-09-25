@@ -25,7 +25,10 @@ import {
   ShieldCheck,
   Menu,
   Eye,
-  AlertTriangle
+  AlertTriangle,
+  UploadCloud,
+  FileUp,
+  RefreshCw
 } from "lucide-react";
 
 export default function EstudiantePage() {
@@ -46,6 +49,12 @@ export default function EstudiantePage() {
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState("");
   const [envioExitoso, setEnvioExitoso] = useState(null);
+
+  // State para modalidad de entrega (Texto directo vs Archivo PDF)
+  const [metodoEntrega, setMetodoEntrega] = useState("TEXTO"); // "TEXTO" | "PDF"
+  const [archivoPDF, setArchivoPDF] = useState(null);
+  const [extrayendoPDF, setExtrayendoPDF] = useState(false);
+  const [resultadoExtraccion, setResultadoExtraccion] = useState(null);
 
   // State: Modal ver detalle de ensayo en historial
   const [ensayoDetalleModal, setEnsayoDetalleModal] = useState(null);
@@ -104,6 +113,58 @@ export default function EstudiantePage() {
     setActiveTab("redaccion");
   }
 
+  async function extraerTextoDePDF(file) {
+    if (!file) return;
+    setExtrayendoPDF(true);
+    setErrorEnvio("");
+    try {
+      const formData = new FormData();
+      formData.append("archivo_pdf", file);
+      if (consignaSeleccionada?.id) {
+        formData.append("consigna_id", consignaSeleccionada.id);
+      }
+
+      const res = await api.post("ensayos/extraer-pdf/", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      const data = res.data;
+      setTextoEnsayo(data.texto_extraido || "");
+      setResultadoExtraccion(data);
+    } catch (err) {
+      console.error("Error al extraer texto del PDF:", err);
+      const msg =
+        err.response?.data?.archivo_pdf ||
+        err.response?.data?.texto ||
+        err.response?.data?.detail ||
+        "No se pudo extraer texto del documento PDF.";
+      setErrorEnvio(Array.isArray(msg) ? msg[0] : String(msg));
+      setTextoEnsayo("");
+      setResultadoExtraccion(null);
+    } finally {
+      setExtrayendoPDF(false);
+    }
+  }
+
+  async function handleArchivoPDFChange(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      setErrorEnvio("El archivo seleccionado debe ser un documento PDF (.pdf)");
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setErrorEnvio("El archivo PDF supera el tamaño máximo permitido de 10 MB.");
+      return;
+    }
+
+    setArchivoPDF(file);
+    setErrorEnvio("");
+    await extraerTextoDePDF(file);
+  }
+
   async function handleEnviarEnsayo(e) {
     if (e) e.preventDefault();
     if (!consignaSeleccionada) {
@@ -123,28 +184,44 @@ export default function EstudiantePage() {
     setEnviando(true);
     setErrorEnvio("");
     try {
-      // Regla Actividad 8: fuente="TEXTO_DIRECTO" y tipo_test="PRACTICA" fijados automáticamente
-      const payload = {
-        consigna: consignaSeleccionada.id,
-        texto: textoEnsayo.trim(),
-        fuente: "TEXTO_DIRECTO",
-        tipo_test: "PRACTICA",
-      };
+      let res;
+      if (metodoEntrega === "PDF" && archivoPDF) {
+        const formData = new FormData();
+        formData.append("consigna", consignaSeleccionada.id);
+        formData.append("archivo_pdf", archivoPDF);
+        formData.append("texto", textoEnsayo.trim());
+        formData.append("fuente", "PDF");
+        formData.append("tipo_test", "PRACTICA");
 
-      const res = await api.post("ensayos/", payload);
+        res = await api.post("ensayos/", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      } else {
+        const payload = {
+          consigna: consignaSeleccionada.id,
+          texto: textoEnsayo.trim(),
+          fuente: metodoEntrega === "PDF" ? "PDF" : "TEXTO_DIRECTO",
+          tipo_test: "PRACTICA",
+        };
+        res = await api.post("ensayos/", payload);
+      }
+
       const nuevoEnsayo = res.data;
 
       // Actualizar listado local de entregas y mostrar confirmación visual
       setMisEnsayos((prev) => [nuevoEnsayo, ...prev]);
       setEnvioExitoso(nuevoEnsayo);
       setTextoEnsayo("");
+      setArchivoPDF(null);
+      setResultadoExtraccion(null);
     } catch (err) {
       console.error("Error al enviar ensayo:", err);
       const msg =
         err.response?.data?.detail ||
+        err.response?.data?.archivo_pdf ||
         (Array.isArray(err.response?.data?.texto) ? err.response?.data?.texto[0] : null) ||
         t("essay_submission_failed");
-      setErrorEnvio(msg);
+      setErrorEnvio(Array.isArray(msg) ? msg[0] : String(msg));
     } finally {
       setEnviando(false);
     }
@@ -437,8 +514,18 @@ export default function EstudiantePage() {
                   </div>
                   <div>
                     <strong style={{ color: "var(--text-main)" }}>{t("submitted_type_label")}</strong>{" "}
-                    <span className="badge" style={{ margin: 0, padding: "0.15rem 0.5rem", fontSize: "0.72rem" }}>
-                      ✍️ {t("direct_text_badge")}
+                    <span
+                      className="badge"
+                      style={{
+                        margin: 0,
+                        padding: "0.2rem 0.6rem",
+                        fontSize: "0.75rem",
+                        background: (envioExitoso.fuente === "PDF" || metodoEntrega === "PDF") ? "#EFF6FF" : "var(--vino-subtle)",
+                        color: (envioExitoso.fuente === "PDF" || metodoEntrega === "PDF") ? "#1D4ED8" : "var(--vino-primary)",
+                        border: `1px solid ${(envioExitoso.fuente === "PDF" || metodoEntrega === "PDF") ? "#BFDBFE" : "#FBCFE8"}`
+                      }}
+                    >
+                      {(envioExitoso.fuente === "PDF" || metodoEntrega === "PDF") ? `📄 ${t("pdf_badge")}` : `✍️ ${t("direct_text_badge")}`}
                     </span>
                   </div>
                 </div>
@@ -540,8 +627,16 @@ export default function EstudiantePage() {
 
               <div style={{ padding: "1.5rem", overflowY: "auto", flex: 1 }}>
                 <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1.25rem" }}>
-                  <span className="badge" style={{ margin: 0 }}>
-                    ✍️ {ensayoDetalleModal.fuente === "TEXTO_DIRECTO" ? t("direct_text_badge") : ensayoDetalleModal.fuente}
+                  <span
+                    className="badge"
+                    style={{
+                      margin: 0,
+                      background: ensayoDetalleModal.fuente === "PDF" ? "#EFF6FF" : "var(--vino-subtle)",
+                      color: ensayoDetalleModal.fuente === "PDF" ? "#1D4ED8" : "var(--vino-primary)",
+                      border: `1px solid ${ensayoDetalleModal.fuente === "PDF" ? "#BFDBFE" : "#FBCFE8"}`
+                    }}
+                  >
+                    {ensayoDetalleModal.fuente === "PDF" ? `📄 ${t("pdf_badge")}` : `✍️ ${t("direct_text_badge")}`}
                   </span>
                   <span className="chip-btn" style={{ fontSize: "0.75rem", padding: "0.2rem 0.6rem" }}>
                     📏 {ensayoDetalleModal.total_palabras} {t("words_label")}
@@ -955,7 +1050,7 @@ export default function EstudiantePage() {
                       <div style={{ display: "flex", alignItems: "center", gap: "0.35rem", marginTop: "0.25rem" }}>
                         <strong>{t("submitted_type_label")}</strong>
                         <span style={{ fontSize: "0.75rem", fontWeight: "700", color: "var(--vino-primary)", background: "var(--vino-subtle)", padding: "0.15rem 0.45rem", borderRadius: "0.35rem" }}>
-                          ✍️ {t("direct_text_badge")}
+                          {metodoEntrega === "PDF" ? "📄 Documento PDF" : `✍️ ${t("direct_text_badge")}`}
                         </span>
                       </div>
                     </div>
@@ -999,6 +1094,187 @@ export default function EstudiantePage() {
                     <span>{t("words_counter_label")} {numPalabras} / {minPalabras}-{maxPalabras}</span>
                   </div>
                 </div>
+
+                {/* Selector de Modalidad: Redacción Directa vs Cargar PDF */}
+                <div style={{
+                  display: "inline-flex",
+                  background: "#F1F5F9",
+                  padding: "0.3rem",
+                  borderRadius: "0.65rem",
+                  gap: "0.35rem",
+                  marginBottom: "1.25rem",
+                  border: "1px solid #E2E8F0"
+                }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMetodoEntrega("TEXTO");
+                      setErrorEnvio("");
+                    }}
+                    style={{
+                      padding: "0.5rem 0.95rem",
+                      borderRadius: "0.5rem",
+                      border: "none",
+                      fontSize: "0.85rem",
+                      fontWeight: "700",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.45rem",
+                      background: metodoEntrega === "TEXTO" ? "#FFFFFF" : "transparent",
+                      color: metodoEntrega === "TEXTO" ? "var(--vino-primary)" : "var(--text-muted)",
+                      boxShadow: metodoEntrega === "TEXTO" ? "0 2px 5px rgba(0,0,0,0.06)" : "none",
+                      transition: "all 0.15s ease"
+                    }}
+                  >
+                    <PenTool size={15} />
+                    <span>Redacción Directa</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMetodoEntrega("PDF");
+                      setErrorEnvio("");
+                    }}
+                    style={{
+                      padding: "0.5rem 0.95rem",
+                      borderRadius: "0.5rem",
+                      border: "none",
+                      fontSize: "0.85rem",
+                      fontWeight: "700",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.45rem",
+                      background: metodoEntrega === "PDF" ? "var(--vino-primary)" : "transparent",
+                      color: metodoEntrega === "PDF" ? "#FFFFFF" : "var(--text-muted)",
+                      boxShadow: metodoEntrega === "PDF" ? "0 2px 5px rgba(123,24,50,0.2)" : "none",
+                      transition: "all 0.15s ease"
+                    }}
+                  >
+                    <UploadCloud size={15} />
+                    <span>Subir Archivo PDF</span>
+                  </button>
+                </div>
+
+                {/* Zona de Carga de PDF */}
+                {metodoEntrega === "PDF" && (
+                  <div style={{
+                    border: "2px dashed #CBD5E1",
+                    borderRadius: "0.85rem",
+                    padding: "1.5rem",
+                    background: "#F8FAFC",
+                    textAlign: "center",
+                    marginBottom: "1.25rem",
+                    transition: "all 0.2s ease"
+                  }}>
+                    <input
+                      id="input-archivo-pdf"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      style={{ display: "none" }}
+                      onChange={handleArchivoPDFChange}
+                    />
+
+                    {!archivoPDF ? (
+                      <div>
+                        <div style={{
+                          width: "52px",
+                          height: "52px",
+                          borderRadius: "50%",
+                          background: "var(--vino-subtle)",
+                          color: "var(--vino-primary)",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          margin: "0 auto 0.75rem auto"
+                        }}>
+                          <UploadCloud size={26} />
+                        </div>
+                        <h4 style={{ fontSize: "0.98rem", fontWeight: "700", color: "var(--text-main)", marginBottom: "0.25rem" }}>
+                          Selecciona tu ensayo en formato PDF
+                        </h4>
+                        <p style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "1rem" }}>
+                          Debe ser un PDF digital con texto seleccionable (Máximo 10 MB).
+                        </p>
+                        <label
+                          htmlFor="input-archivo-pdf"
+                          className="btn-primary"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.45rem",
+                            cursor: "pointer",
+                            padding: "0.6rem 1.25rem",
+                            fontSize: "0.85rem",
+                            margin: 0
+                          }}
+                        >
+                          <FileUp size={16} />
+                          <span>Examinar archivo PDF</span>
+                        </label>
+                      </div>
+                    ) : (
+                      <div>
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.75rem", marginBottom: "0.5rem", flexWrap: "wrap" }}>
+                          <span style={{ fontSize: "1.6rem" }}>📄</span>
+                          <div style={{ textAlign: "left" }}>
+                            <div style={{ fontSize: "0.92rem", fontWeight: "700", color: "var(--text-main)" }}>
+                              {archivoPDF.name}
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                              {(archivoPDF.size / 1024).toFixed(1)} KB • Documento PDF
+                            </div>
+                          </div>
+                          <label
+                            htmlFor="input-archivo-pdf"
+                            style={{
+                              marginLeft: "1rem",
+                              background: "#FFFFFF",
+                              border: "1px solid #CBD5E1",
+                              padding: "0.35rem 0.75rem",
+                              borderRadius: "0.5rem",
+                              fontSize: "0.78rem",
+                              fontWeight: "600",
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "0.3rem"
+                            }}
+                          >
+                            <RefreshCw size={13} />
+                            <span>Cambiar PDF</span>
+                          </label>
+                        </div>
+
+                        {extrayendoPDF && (
+                          <div style={{ color: "var(--vino-primary)", fontSize: "0.85rem", fontWeight: "600", marginTop: "0.75rem", display: "flex", alignItems: "center", justifyContent: "center", gap: "0.4rem" }}>
+                            <span className="spinner" style={{ width: "16px", height: "16px", borderWidth: "2px", display: "inline-block" }} />
+                            <span>Extrayendo y validando texto digital con pypdf...</span>
+                          </div>
+                        )}
+
+                        {resultadoExtraccion && !extrayendoPDF && (
+                          <div style={{
+                            marginTop: "0.75rem",
+                            background: "#F0FDF4",
+                            border: "1px solid #BBF7D0",
+                            borderRadius: "0.5rem",
+                            padding: "0.5rem 0.85rem",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "0.45rem",
+                            fontSize: "0.82rem",
+                            color: "#15803D"
+                          }}>
+                            <CheckCircle2 size={16} />
+                            <span>Texto extraído con éxito ({resultadoExtraccion.total_palabras} palabras). Puedes revisarlo o editarlo abajo antes de entregar.</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {errorEnvio && (
                   <div className="alert-error" style={{ marginBottom: "1rem", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -1146,8 +1422,18 @@ export default function EstudiantePage() {
                     >
                       <div style={{ flex: 1, minWidth: "260px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.35rem" }}>
-                          <span className="badge" style={{ margin: 0, padding: "0.15rem 0.5rem", fontSize: "0.72rem" }}>
-                            ✍️ {ensayo.fuente === "TEXTO_DIRECTO" ? t("direct_text_badge") : ensayo.fuente}
+                          <span
+                            className="badge"
+                            style={{
+                              margin: 0,
+                              padding: "0.15rem 0.5rem",
+                              fontSize: "0.72rem",
+                              background: ensayo.fuente === "PDF" ? "#EFF6FF" : "var(--vino-subtle)",
+                              color: ensayo.fuente === "PDF" ? "#1D4ED8" : "var(--vino-primary)",
+                              border: `1px solid ${ensayo.fuente === "PDF" ? "#BFDBFE" : "#FBCFE8"}`
+                            }}
+                          >
+                            {ensayo.fuente === "PDF" ? `📄 ${t("pdf_badge")}` : `✍️ ${t("direct_text_badge")}`}
                           </span>
                           <span style={{ fontSize: "0.75rem", color: "#64748B", fontWeight: "600" }}>
                             • {ensayo.tipo_test || "PRACTICA"}

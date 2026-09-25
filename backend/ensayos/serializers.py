@@ -72,7 +72,13 @@ class ConsignaSerializer(serializers.ModelSerializer):
         return obj.paralelo.nombre if obj.paralelo else None
 
 
+from .pdf_service import extraer_texto_pdf
+from .validators import validar_calidad_ensayo, validar_archivo_pdf
+
+
 class EnsayoSerializer(serializers.ModelSerializer):
+    texto = serializers.CharField(required=False, allow_blank=True)
+    archivo_pdf = serializers.FileField(required=False, allow_null=True)
     consigna_titulo = serializers.SerializerMethodField()
     paralelo_id = serializers.SerializerMethodField()
     paralelo_nombre = serializers.SerializerMethodField()
@@ -97,6 +103,7 @@ class EnsayoSerializer(serializers.ModelSerializer):
             "fuente",
             "archivo_pdf",
             "total_palabras",
+            "estado",
             "tipo_test",
             "fecha_entrega",
             "evaluacion",
@@ -114,6 +121,35 @@ class EnsayoSerializer(serializers.ModelSerializer):
             "fecha_entrega",
             "evaluacion",
         ]
+
+    def validate(self, attrs):
+        consigna = attrs.get('consigna')
+        archivo_pdf = attrs.get('archivo_pdf')
+        texto = attrs.get('texto', '')
+
+        # Caso 1: Se sube un archivo PDF
+        if archivo_pdf:
+            # Extraer texto validando tipo, tamaño, encriptación y texto seleccionable
+            texto_extraido = extraer_texto_pdf(archivo_pdf)
+            attrs['texto'] = texto_extraido
+            attrs['fuente'] = 'PDF'
+        elif not texto or not texto.strip():
+            # Si no hay PDF ni texto ingresado
+            raise serializers.ValidationError({
+                "texto": "Debe ingresar el texto del ensayo o adjuntar un archivo PDF con texto seleccionable."
+            })
+        else:
+            attrs['fuente'] = attrs.get('fuente', 'TEXTO_DIRECTO')
+
+        # Control de calidad y verificación de longitud
+        calidad = validar_calidad_ensayo(attrs['texto'], consigna=consigna)
+        attrs['total_palabras'] = calidad['total_palabras']
+        
+        # Estado inicial garantizado
+        if not attrs.get('estado'):
+            attrs['estado'] = 'ENVIADO'
+
+        return attrs
 
     def get_consigna_titulo(self, obj):
         return obj.consigna.titulo if obj.consigna else None
@@ -147,3 +183,12 @@ class EnsayoSerializer(serializers.ModelSerializer):
                 "fecha_evaluacion": ev.fecha_evaluacion.isoformat() if ev.fecha_evaluacion else None
             }
         return None
+
+
+class ExtraerPDFSerializer(serializers.Serializer):
+    """
+    Serializer para el endpoint de previsualización y extracción rápida de texto desde PDF.
+    """
+    archivo_pdf = serializers.FileField(required=True)
+    consigna_id = serializers.UUIDField(required=False, allow_null=True)
+

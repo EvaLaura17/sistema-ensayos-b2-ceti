@@ -293,7 +293,11 @@ export default function DocentePage() {
         setEstudiantes([...estudiantes, res.data]);
         setMostrarModalEstudiante(false);
         setEstudianteCreadoModal(res.data);
-        setEstudianteMsg(`¡Estudiante registrado con éxito! Se ha generado su contraseña temporal.`);
+        if (res.data.es_nuevo_usuario === false) {
+          setEstudianteMsg(`¡Estudiante matriculado con éxito! Ya existía en el sistema y se ha conservado su contraseña actual.`);
+        } else {
+          setEstudianteMsg(`¡Estudiante registrado con éxito! Se ha generado su contraseña temporal.`);
+        }
         setGrupos(grupos.map(g => g.id === selectedGrupoId ? { ...g, total_estudiantes: (g.total_estudiantes || 0) + 1 } : g));
       }
     } catch (err) {
@@ -306,7 +310,10 @@ export default function DocentePage() {
 
   function handleCopiarCredenciales(est) {
     if (!est) return;
-    const texto = `CETI • Acceso Plataforma Ensayos B2\nUsuario: ${est.username}\nC.I.: ${est.ci}\nCorreo: ${est.email}\nContraseña Temporal: ${est.temp_password || 'test1234'}\nAcceso: http://localhost:5173/login`;
+    const claveInfo = (est.es_nuevo_usuario === false || !est.temp_password)
+      ? "Conserva su contraseña habitual registrada"
+      : est.temp_password;
+    const texto = `CETI • Acceso Plataforma Ensayos B2\nUsuario: ${est.username}\nC.I.: ${est.ci}\nCorreo: ${est.email}\nContraseña: ${claveInfo}\nAcceso: http://localhost:5173/login`;
     navigator.clipboard.writeText(texto);
     setCopiadoPassword(true);
     setTimeout(() => setCopiadoPassword(false), 3000);
@@ -1097,33 +1104,64 @@ export default function DocentePage() {
                                   {estudianteCreadoModal.email}
                                 </p>
                               </div>
-                              <div style={{ gridColumn: "1 / -1", background: "#FEF2F2", padding: "0.85rem 1.15rem", borderRadius: "0.6rem", border: "1px dashed #FCA5A5", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                <div>
-                                  <span style={{ fontSize: "0.82rem", color: "#991B1B", fontWeight: "800" }}>🔑 Contraseña Temporal Generada:</span>
-                                  <div style={{ fontFamily: "monospace", fontSize: "1.2rem", fontWeight: "800", color: "#991B1B", letterSpacing: "1.5px", marginTop: "0.25rem" }}>
-                                    {estudianteCreadoModal.temp_password || "test1234"}
+                              {estudianteCreadoModal.es_nuevo_usuario === false ? (
+                                <div style={{ gridColumn: "1 / -1", background: "#F0FDF4", padding: "0.85rem 1.15rem", borderRadius: "0.6rem", border: "1px dashed #86EFAC", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                  <div>
+                                    <span style={{ fontSize: "0.85rem", color: "#166534", fontWeight: "800" }}>🔒 Contraseña Preservada:</span>
+                                    <p style={{ fontSize: "0.82rem", color: "#166534", marginTop: "0.25rem", margin: 0 }}>
+                                      Este estudiante ya estaba registrado en el sistema CETI. Continúa utilizando su contraseña habitual.
+                                    </p>
                                   </div>
+                                  <button
+                                    onClick={() => handleCopiarCredenciales(estudianteCreadoModal)}
+                                    style={{
+                                      background: "#166534",
+                                      color: "#FFFFFF",
+                                      border: "none",
+                                      padding: "0.55rem 1rem",
+                                      borderRadius: "0.55rem",
+                                      fontSize: "0.85rem",
+                                      fontWeight: "700",
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "0.45rem",
+                                      flexShrink: 0
+                                    }}
+                                  >
+                                    <Copy size={15} />
+                                    <span>{copiadoPassword ? "¡Copiado!" : "Copiar Datos"}</span>
+                                  </button>
                                 </div>
-                                <button
-                                  onClick={() => handleCopiarCredenciales(estudianteCreadoModal)}
-                                  style={{
-                                    background: "var(--vino-primary)",
-                                    color: "#FFFFFF",
-                                    border: "none",
-                                    padding: "0.55rem 1rem",
-                                    borderRadius: "0.55rem",
-                                    fontSize: "0.85rem",
-                                    fontWeight: "700",
-                                    cursor: "pointer",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "0.45rem"
-                                  }}
-                                >
-                                  <Copy size={15} />
-                                  <span>{copiadoPassword ? "¡Copiado!" : "Copiar Credenciales"}</span>
-                                </button>
-                              </div>
+                              ) : (
+                                <div style={{ gridColumn: "1 / -1", background: "#FEF2F2", padding: "0.85rem 1.15rem", borderRadius: "0.6rem", border: "1px dashed #FCA5A5", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                  <div>
+                                    <span style={{ fontSize: "0.82rem", color: "#991B1B", fontWeight: "800" }}>🔑 Contraseña Temporal Generada:</span>
+                                    <div style={{ fontFamily: "monospace", fontSize: "1.2rem", fontWeight: "800", color: "#991B1B", letterSpacing: "1.5px", marginTop: "0.25rem" }}>
+                                      {estudianteCreadoModal.temp_password || "test1234"}
+                                    </div>
+                                  </div>
+                                  <button
+                                    onClick={() => handleCopiarCredenciales(estudianteCreadoModal)}
+                                    style={{
+                                      background: "var(--vino-primary)",
+                                      color: "#FFFFFF",
+                                      border: "none",
+                                      padding: "0.55rem 1rem",
+                                      borderRadius: "0.55rem",
+                                      fontSize: "0.85rem",
+                                      fontWeight: "700",
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "0.45rem"
+                                    }}
+                                  >
+                                    <Copy size={15} />
+                                    <span>{copiadoPassword ? "¡Copiado!" : "Copiar Credenciales"}</span>
+                                  </button>
+                                </div>
+                              )}
                             </div>
 
                             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem", color: estudianteCreadoModal.email_enviado ? "#15803D" : "#D97706" }}>

@@ -66,7 +66,7 @@ class AdminDocentesAPIView(views.APIView):
         return response.Response(data, status=status.HTTP_200_OK)
 
     def post(self, request):
-        """Crea un nuevo docente con credenciales automáticas o personalizadas"""
+        """Crea un nuevo docente o habilita a un usuario existente con rol docente con credenciales automáticas o personalizadas"""
         nombre = request.data.get("nombre", "").strip()
         apellido = request.data.get("apellido", "").strip()
         email = request.data.get("email", "").strip().lower()
@@ -79,64 +79,118 @@ class AdminDocentesAPIView(views.APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if Usuario.objects.filter(email__iexact=email).exists():
-            return response.Response(
-                {"detail": f"Ya existe un usuario con el correo '{email}'."},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
         ci = int(ci_str) if (ci_str and ci_str.isdigit()) else None
-        if ci and Usuario.objects.filter(ci=ci).exists():
+
+        # 1. Verificar si el usuario ya existe por correo o por C.I.
+        user_con_email = Usuario.objects.filter(email__iexact=email).first()
+        user_con_ci = Usuario.objects.filter(ci=ci).first() if ci else None
+
+        if user_con_email and user_con_ci and user_con_email.id != user_con_ci.id:
             return response.Response(
-                {"detail": f"Ya existe un usuario con el C.I. '{ci}'."},
+                {"detail": f"El correo '{email}' y el C.I. '{ci}' pertenecen a usuarios distintos en el sistema."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        password_generada = password if password else generar_password_temporal()
-
+        usuario_existente = user_con_email or user_con_ci
         rol_docente, _ = Rol.objects.get_or_create(id=2, defaults={"nombre": "DOCENTE", "descripcion": "Profesor del CETI"})
 
-        nuevo_docente = Usuario.objects.create_user(
-            email=email,
-            password=password_generada,
-            nombre=nombre,
-            apellido=apellido,
-            ci=ci,
-            rol=rol_docente
-        )
+        es_nuevo_docente = False
+        password_generada = None
 
-        # Enviar correo informativo si es posible
-        try:
-            asunto = "CETI • Bienvenida al Sistema de Ensayos (Cuenta Docente)"
-            cuerpo = (
-                f"Estimado/a {nuevo_docente.get_full_name()},\n\n"
-                f"Se ha habilitado su cuenta de DOCENTE en el Sistema de Evaluación de Ensayos CETI.\n\n"
-                f"Sus credenciales de ingreso son:\n"
-                f"• Usuario / Correo: {nuevo_docente.email}\n"
-                f"• C.I.: {nuevo_docente.ci or 'No registrado'}\n"
-                f"• Contraseña Temporal: {password_generada}\n\n"
-                f"Puede ingresar a la plataforma y cambiar su contraseña desde su perfil en cualquier momento.\n\n"
-                f"Atentamente,\n"
-                f"Administración CETI - Centro de Enseñanza y Traducción de Idiomas"
+        if usuario_existente:
+            # Usuario existente: se preserva su cuenta y contraseña actual
+            docente = usuario_existente
+            docente.nombre = nombre
+            docente.apellido = apellido
+            docente.email = email
+            if ci is not None:
+                docente.ci = ci
+            docente.rol = rol_docente
+            docente.activo = True
+
+            # Solo se cambia contraseña si se ingresó explícitamente una nueva en el formulario
+            if password:
+                docente.set_password(password)
+                password_generada = password
+            # Si no se pasó contraseña, se preserva la actual
+            docente.save()
+        else:
+            # Nuevo docente: se crea usuario y se genera contraseña temporal si no se especificó una
+            es_nuevo_docente = True
+            password_generada = password if password else generar_password_temporal()
+            docente = Usuario.objects.create_user(
+                email=email,
+                password=password_generada,
+                nombre=nombre,
+                apellido=apellido,
+                ci=ci,
+                rol=rol_docente
             )
+
+        # Enviar correo informativo formal por Gmail
+        email_enviado = False
+        try:
+            if es_nuevo_docente or password:
+                asunto = "CETI • Bienvenida al Sistema de Ensayos (Cuenta Docente)"
+                cuerpo = (
+                    f"Estimado/a {docente.get_full_name()},\n\n"
+                    f"Se ha habilitado su cuenta de DOCENTE en el Sistema de Evaluación de Ensayos CETI - Univalle.\n\n"
+                    f"Sus credenciales de ingreso son:\n"
+                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                    f"• Usuario / Correo: {docente.email}\n"
+                    f"• C.I.: {docente.ci or 'No registrado'}\n"
+                    f"• Contraseña Temporal: {password_generada}\n"
+                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                    f"Puede ingresar a la plataforma y cambiar su contraseña desde su perfil en cualquier momento.\n\n"
+                    f"Atentamente,\n"
+                    f"Administración CETI - Centro de Enseñanza y Traducción de Idiomas"
+                )
+            else:
+                asunto = "CETI • Habilitación de Rol Docente en Plataforma"
+                cuerpo = (
+                    f"Estimado/a {docente.get_full_name()},\n\n"
+                    f"Se ha asignado el rol de DOCENTE a su cuenta en el Sistema de Evaluación de Ensayos CETI - Univalle.\n\n"
+                    f"Sus datos de acceso a la plataforma son:\n"
+                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                    f"• Usuario / Correo: {docente.email}\n"
+                    f"• C.I.: {docente.ci or 'No registrado'}\n"
+                    f"• Contraseña: Su contraseña actual habitual (se conserva su clave existente)\n"
+                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                    f"Si no recuerda su contraseña, puede restablecerla desde la pantalla de inicio de sesión con su correo o C.I.\n\n"
+                    f"Atentamente,\n"
+                    f"Administración CETI - Centro de Enseñanza y Traducción de Idiomas"
+                )
+
             sender_email = getattr(settings, "EMAIL_HOST_USER", None) or getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
-            send_mail(asunto, cuerpo, sender_email, [nuevo_docente.email], fail_silently=True)
+            send_mail(asunto, cuerpo, sender_email, [docente.email], fail_silently=False)
+            email_enviado = True
+            print(f"[CETI Registro Docente] Correo enviado a {docente.email}")
         except Exception as e:
             print(f"[Error enviando credenciales docente por correo]: {e}")
+            email_enviado = False
+
+        detalle_msg = (
+            f"Docente '{docente.get_full_name()}' creado exitosamente."
+            if es_nuevo_docente
+            else f"Docente '{docente.get_full_name()}' actualizado (se conservó su contraseña actual)."
+        )
 
         return response.Response({
-            "detail": f"Docente '{nuevo_docente.get_full_name()}' creado exitosamente.",
+            "detail": detalle_msg,
+            "es_nuevo": es_nuevo_docente,
+            "email_enviado": email_enviado,
             "docente": {
-                "id": str(nuevo_docente.id),
-                "nombre": nuevo_docente.nombre,
-                "apellido": nuevo_docente.apellido,
-                "nombre_completo": nuevo_docente.get_full_name(),
-                "email": nuevo_docente.email,
-                "ci": nuevo_docente.ci,
+                "id": str(docente.id),
+                "nombre": docente.nombre,
+                "apellido": docente.apellido,
+                "nombre_completo": docente.get_full_name(),
+                "email": docente.email,
+                "ci": docente.ci,
                 "password_inicial": password_generada,
-                "activo": nuevo_docente.activo
+                "es_nuevo": es_nuevo_docente,
+                "activo": docente.activo
             }
-        }, status=status.HTTP_201_CREATED)
+        }, status=status.HTTP_201_CREATED if es_nuevo_docente else status.HTTP_200_OK)
 
 
 class AdminDocenteDetalleAPIView(views.APIView):

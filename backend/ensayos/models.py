@@ -118,6 +118,12 @@ class Ensayo(models.Model):
         ("POST_TEST", "Post-Test"),
         ("PRACTICA", "Practica"),
     ]
+    ESTADO_CHOICES = [
+        ("BORRADOR", "Borrador"),
+        ("ENVIADO", "Enviado"),
+        ("EVALUADO", "Evaluado"),
+        ("ERROR", "Error"),
+    ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     consigna = models.ForeignKey(
@@ -137,6 +143,7 @@ class Ensayo(models.Model):
     fuente = models.CharField(max_length=20, choices=FUENTE_CHOICES, default="TEXTO_DIRECTO")
     archivo_pdf = models.FileField(upload_to="ensayos_pdf/", null=True, blank=True)
     total_palabras = models.PositiveIntegerField(default=0)
+    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default="ENVIADO", blank=True, null=True)
     tipo_test = models.CharField(max_length=20, choices=TIPO_TEST_CHOICES, default="PRACTICA")
     fecha_entrega = models.DateTimeField(auto_now_add=True)
 

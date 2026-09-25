@@ -178,6 +178,7 @@ export const translations = {
     submitted_date_label: "Fecha de entrega:",
     submitted_type_label: "Tipo de entrega:",
     direct_text_badge: "Texto Directo",
+    pdf_badge: "Documento PDF",
     test_practice_badge: "Práctica",
     essay_submission_failed: "Error al enviar el ensayo. Por favor revisa tu conexión e inténtalo nuevamente.",
 
@@ -392,6 +393,7 @@ export const translations = {
     submitted_date_label: "Submission date:",
     submitted_type_label: "Submission type:",
     direct_text_badge: "Direct Text",
+    pdf_badge: "PDF Document",
     test_practice_badge: "Practice",
     essay_submission_failed: "Error submitting essay. Please check your connection and try again.",
 
