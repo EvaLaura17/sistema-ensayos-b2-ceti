@@ -228,3 +228,29 @@ class Evaluacion(models.Model):
 
     def __str__(self):
         return f"Evaluacion de {self.ensayo.estudiante.get_full_name()} | IE={self.indice_error}"
+
+
+class DatasetReferencia(models.Model):
+    """
+    Ground truth de validación con ensayos puntuados de IELTS (nivel B2 aprox. 5.5 - 6.5).
+    Se mantiene aislado de los ensayos y usuarios reales del sistema.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    question = models.TextField(help_text="Consigna o pregunta del ensayo IELTS")
+    essay = models.TextField(help_text="Texto del ensayo de referencia")
+    overall = models.DecimalField(
+        max_digits=3,
+        decimal_places=1,
+        help_text="Puntuación Overall IELTS (5.5 - 6.5)"
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'dataset_referencia'
+        verbose_name = 'Dataset de Referencia'
+        verbose_name_plural = 'Datasets de Referencia'
+        ordering = ['-creado_en']
+
+    def __str__(self):
+        return f"Referencia B2 ({self.overall}) - {self.question[:50]}..."
+

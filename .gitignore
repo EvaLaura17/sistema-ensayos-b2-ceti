@@ -225,3 +225,9 @@ dist-ssr/
 *.local
 .eslintcache
 
+# Datasets y datos locales
+backend/data/
+data/
+*.csv
+
+
