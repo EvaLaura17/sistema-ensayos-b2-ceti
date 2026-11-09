@@ -1,6 +1,8 @@
 import { useState, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import { AuthContext } from "../context/AuthContext";
+import { LanguageContext } from "../context/LanguageContext";
+import LanguageToggle from "../components/LanguageToggle";
 import api from "../services/api";
 import { Lock, User, GraduationCap, ArrowLeft, CheckCircle2, KeyRound, Mail, ShieldCheck } from "lucide-react";
 
@@ -10,6 +12,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const { login } = useContext(AuthContext);
+  const { t } = useContext(LanguageContext);
   const navigate = useNavigate();
 
   // Estados para Recuperación de Contraseña con Código OTP por Correo
@@ -17,6 +20,7 @@ export default function LoginPage() {
   const [pasoRecuperar, setPasoRecuperar] = useState(1); // 1: Solicitar código, 2: Ingresar código y nueva contraseña
   const [identificadorRecuperar, setIdentificadorRecuperar] = useState("");
   const [userIdRecuperar, setUserIdRecuperar] = useState("");
+  const [emailRecuperar, setEmailRecuperar] = useState("");
   const [emailOculto, setEmailOculto] = useState("");
   const [codigoOtp, setCodigoOtp] = useState("");
   const [nuevaPassword, setNuevaPassword] = useState("");
@@ -44,14 +48,14 @@ export default function LoginPage() {
       if (err.response && err.response.data && err.response.data.detail) {
         setError(err.response.data.detail);
       } else {
-        setError("Credenciales incorrectas. Verifique su usuario/C.I. y contraseña.");
+        setError(t("login_invalid_credentials"));
       }
     } finally {
       setLoading(false);
     }
   }
 
-  // Paso 1: Solicitar que se envíe el código de 6 dígitos al correo
+  // Paso 1: Solicitar código OTP al correo registrado
   async function handleSolicitarCodigo(e) {
     e.preventDefault();
     setRecuperarError("");
@@ -64,7 +68,8 @@ export default function LoginPage() {
       });
 
       setUserIdRecuperar(res.data.user_id || "");
-      setEmailOculto(res.data.email_oculto || "");
+      setEmailRecuperar(res.data.email || identificadorRecuperar.trim());
+      setEmailOculto(res.data.email_oculto || res.data.email || "");
       setRecuperarMsg(res.data.detail || "Código de verificación enviado.");
       setPasoRecuperar(2);
     } catch (err) {
@@ -74,24 +79,24 @@ export default function LoginPage() {
     }
   }
 
-  // Paso 2: Validar el código que llegó al correo y guardar la nueva contraseña
+  // Paso 2: Validar el código recibido en el correo y guardar la nueva contraseña
   async function handleVerificarCodigoYGuardar(e) {
     e.preventDefault();
     setRecuperarError("");
     setRecuperarMsg("");
 
     if (!codigoOtp.trim()) {
-      setRecuperarError("Por favor, ingresa el código de 6 dígitos enviado a tu correo.");
+      setRecuperarError(t("recover_error_empty_otp"));
       return;
     }
 
     if (nuevaPassword !== confirmarPassword) {
-      setRecuperarError("Las contraseñas no coinciden.");
+      setRecuperarError(t("recover_error_mismatch"));
       return;
     }
 
     if (nuevaPassword.length < 6) {
-      setRecuperarError("La contraseña debe tener al menos 6 caracteres.");
+      setRecuperarError(t("recover_error_min_length"));
       return;
     }
 
@@ -99,15 +104,17 @@ export default function LoginPage() {
     try {
       const res = await api.post("auth/restablecer-password/", {
         user_id: userIdRecuperar,
+        email: emailRecuperar,
         codigo: codigoOtp.trim(),
         nueva_password: nuevaPassword.trim()
       });
 
-      setRecuperarMsg(res.data.detail || "¡Contraseña actualizada exitosamente!");
+      setRecuperarMsg(res.data.detail || "Password updated successfully!");
       setTimeout(() => {
         setMostrarRecuperar(false);
         setPasoRecuperar(1);
         setIdentificadorRecuperar("");
+        setEmailRecuperar("");
         setCodigoOtp("");
         setNuevaPassword("");
         setConfirmarPassword("");
@@ -122,21 +129,26 @@ export default function LoginPage() {
 
   return (
     <div className="auth-wrapper">
-      <div className="auth-card">
+      <div className="auth-card" style={{ position: "relative" }}>
+        {/* Selector de Idioma en la esquina superior derecha */}
+        <div style={{ position: "absolute", top: "1.25rem", right: "1.25rem", zIndex: 10 }}>
+          <LanguageToggle />
+        </div>
+
         {/* ================= MODAL / VISTA RECUPERAR CONTRASEÑA ================= */}
         {mostrarRecuperar ? (
           <div>
-            <div className="auth-header" style={{ marginBottom: "1.25rem" }}>
+            <div className="auth-header" style={{ marginBottom: "1.25rem", paddingTop: "0.5rem" }}>
               <div style={{ width: "48px", height: "48px", background: "var(--vino-subtle)", borderRadius: "0.85rem", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1rem auto", color: "var(--vino-primary)", boxShadow: "0 4px 12px rgba(123, 24, 50, 0.15)" }}>
                 {pasoRecuperar === 1 ? <Mail size={24} /> : <ShieldCheck size={24} />}
               </div>
               <h2 style={{ fontSize: "1.35rem", fontWeight: "800", color: "var(--text-main)" }}>
-                Recuperación Segura de Contraseña
+                {t("recover_title")}
               </h2>
-              <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: "0.25rem" }}>
+              <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginTop: "0.25rem", lineHeight: "1.4" }}>
                 {pasoRecuperar === 1
-                  ? "Te enviaremos un código de seguridad a tu correo institucional"
-                  : `Ingresa el código temporal recibido en tu correo (${emailOculto})`}
+                  ? t("recover_step1_subtitle")
+                  : t("recover_step2_subtitle").replace("{email}", emailOculto)}
               </p>
             </div>
 
@@ -148,11 +160,11 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* PASO 1: Ingresar identificador y pedir código */}
+            {/* PASO 1: Ingresar identificador/correo y pedir código */}
             {pasoRecuperar === 1 && (
               <form onSubmit={handleSolicitarCodigo} className="auth-form">
                 <div className="form-group">
-                  <label htmlFor="identificador">C.I., Usuario o Correo Institucional</label>
+                  <label htmlFor="identificador">{t("recover_identificador_label")}</label>
                   <div style={{ position: "relative" }}>
                     <User size={18} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
                     <input
@@ -161,15 +173,18 @@ export default function LoginPage() {
                       style={{ paddingLeft: "2.5rem" }}
                       value={identificadorRecuperar}
                       onChange={(e) => setIdentificadorRecuperar(e.target.value)}
-                      placeholder="Ej. 12345678 o eva102"
+                      placeholder={t("recover_identificador_placeholder")}
                       required
                       autoFocus
                     />
                   </div>
+                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.35rem", display: "block" }}>
+                    {t("recover_identificador_hint")}
+                  </span>
                 </div>
 
                 <button type="submit" className="btn-primary" disabled={recuperando}>
-                  {recuperando ? "Enviando código..." : "Enviar Código a mi Correo"}
+                  {recuperando ? t("recover_btn_sending") : t("recover_btn_send_code")}
                 </button>
 
                 <button
@@ -177,7 +192,7 @@ export default function LoginPage() {
                   onClick={() => { setMostrarRecuperar(false); setRecuperarError(""); setRecuperarMsg(""); }}
                   style={{ background: "none", border: "none", color: "var(--text-muted)", fontSize: "0.85rem", cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "0.4rem", marginTop: "0.5rem" }}
                 >
-                  <ArrowLeft size={14} /> Volver al Inicio de Sesión
+                  <ArrowLeft size={14} /> {t("recover_back_to_login")}
                 </button>
               </form>
             )}
@@ -186,7 +201,7 @@ export default function LoginPage() {
             {pasoRecuperar === 2 && (
               <form onSubmit={handleVerificarCodigoYGuardar} className="auth-form">
                 <div className="form-group">
-                  <label htmlFor="codigoOtp">Código de Seguridad (6 dígitos)</label>
+                  <label htmlFor="codigoOtp">{t("recover_otp_label")}</label>
                   <div style={{ position: "relative" }}>
                     <KeyRound size={18} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
                     <input
@@ -202,12 +217,12 @@ export default function LoginPage() {
                     />
                   </div>
                   <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "0.25rem", display: "block" }}>
-                    Revisa tu bandeja de entrada o spam.
+                    {t("recover_otp_hint")}
                   </span>
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="nuevaPassword">Nueva Contraseña</label>
+                  <label htmlFor="nuevaPassword">{t("recover_new_pwd_label")}</label>
                   <div style={{ position: "relative" }}>
                     <Lock size={18} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
                     <input
@@ -217,14 +232,14 @@ export default function LoginPage() {
                       style={{ paddingLeft: "2.5rem" }}
                       value={nuevaPassword}
                       onChange={(e) => setNuevaPassword(e.target.value)}
-                      placeholder="Mínimo 6 caracteres"
+                      placeholder={t("recover_new_pwd_placeholder")}
                       required
                     />
                   </div>
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="confirmarPassword">Confirmar Nueva Contraseña</label>
+                  <label htmlFor="confirmarPassword">{t("recover_confirm_pwd_label")}</label>
                   <div style={{ position: "relative" }}>
                     <Lock size={18} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
                     <input
@@ -234,14 +249,14 @@ export default function LoginPage() {
                       style={{ paddingLeft: "2.5rem" }}
                       value={confirmarPassword}
                       onChange={(e) => setConfirmarPassword(e.target.value)}
-                      placeholder="Repita la nueva contraseña"
+                      placeholder={t("recover_confirm_pwd_placeholder")}
                       required
                     />
                   </div>
                 </div>
 
                 <button type="submit" className="btn-primary" disabled={recuperando}>
-                  {recuperando ? "Verificando..." : "Verificar Código y Guardar Contraseña"}
+                  {recuperando ? t("recover_btn_verifying") : t("recover_btn_verify_save")}
                 </button>
 
                 <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem", fontSize: "0.82rem" }}>
@@ -251,14 +266,14 @@ export default function LoginPage() {
                     disabled={recuperando}
                     style={{ background: "none", border: "none", color: "var(--vino-primary)", fontWeight: "600", cursor: "pointer", padding: 0 }}
                   >
-                    🔄 Reenviar código
+                    {t("recover_btn_resend")}
                   </button>
                   <button
                     type="button"
                     onClick={() => setPasoRecuperar(1)}
                     style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "0.3rem", padding: 0 }}
                   >
-                    <ArrowLeft size={13} /> Cambiar C.I. o correo
+                    {t("recover_btn_change_id")}
                   </button>
                 </div>
               </form>
@@ -267,20 +282,23 @@ export default function LoginPage() {
         ) : (
           /* ================= VISTA LOGIN NORMAL ================= */
           <div>
-            <div className="auth-header">
+            <div className="auth-header" style={{ paddingTop: "0.5rem" }}>
               <div style={{ width: "48px", height: "48px", background: "linear-gradient(135deg, var(--vino-primary), var(--vino-light))", borderRadius: "0.85rem", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 1.25rem auto", boxShadow: "0 6px 16px rgba(123, 24, 50, 0.25)" }}>
                 <GraduationCap size={28} color="#FFFFFF" />
               </div>
-              <span className="badge">CETI</span>
-              <h1>Sistema de Ensayos</h1>
-              <p>Autenticación institucional para Docentes y Estudiantes</p>
+              <span className="badge">{t("login_brand_badge")}</span>
+              <h1 style={{ fontSize: "1.75rem", fontWeight: "900", letterSpacing: "-0.5px" }}>{t("login_brand_title")}</h1>
+              <p style={{ fontWeight: "700", color: "var(--vino-primary)", fontSize: "0.92rem", marginBottom: "0.25rem" }}>
+                {t("login_brand_system")}
+              </p>
+              <p style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>{t("login_brand_subtitle")}</p>
             </div>
 
             {error && <div className="alert-error">{error}</div>}
 
             <form onSubmit={handleSubmit} className="auth-form">
               <div className="form-group">
-                <label htmlFor="username">Usuario, C.I. o Correo Institucional</label>
+                <label htmlFor="username">{t("login_user_label")}</label>
                 <div style={{ position: "relative" }}>
                   <User size={18} color="#94A3B8" style={{ position: "absolute", left: "12px", top: "50%", transform: "translateY(-50%)" }} />
                   <input
@@ -289,7 +307,7 @@ export default function LoginPage() {
                     style={{ paddingLeft: "2.5rem" }}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="ej. usuario o C.I."
+                    placeholder={t("login_user_placeholder")}
                     required
                     autoFocus
                   />
@@ -298,13 +316,13 @@ export default function LoginPage() {
 
               <div className="form-group">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <label htmlFor="password">Contraseña</label>
+                  <label htmlFor="password">{t("login_password_label")}</label>
                   <button
                     type="button"
                     onClick={() => { setMostrarRecuperar(true); setRecuperarError(""); setRecuperarMsg(""); }}
-                    style={{ background: "none", border: "none", color: "var(--vino-primary)", fontSize: "0.78rem", fontWeight: "600", cursor: "pointer", padding: 0 }}
+                    style={{ background: "none", border: "none", color: "var(--vino-primary)", fontSize: "0.78rem", fontWeight: "700", cursor: "pointer", padding: 0 }}
                   >
-                    ¿Olvidaste tu contraseña?
+                    {t("login_forgot_password")}
                   </button>
                 </div>
                 <div style={{ position: "relative" }}>
@@ -316,21 +334,21 @@ export default function LoginPage() {
                     style={{ paddingLeft: "2.5rem" }}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder={t("login_password_placeholder")}
                     required
                   />
                 </div>
               </div>
 
               <button type="submit" className="btn-primary" disabled={loading}>
-                {loading ? "Verificando credenciales..." : "Ingresar a la Plataforma"}
+                {loading ? t("login_btn_loading") : t("login_btn_submit")}
               </button>
             </form>
           </div>
         )}
 
         <div style={{ marginTop: "2rem", paddingTop: "1.25rem", borderTop: "1px solid var(--border-light)", textAlign: "center", fontSize: "0.78rem", color: "var(--text-muted)" }}>
-          <p>Centro de Enseñanza y Traducción de Idiomas • CETI</p>
+          <p>{t("login_institution_footer")}</p>
         </div>
       </div>
     </div>

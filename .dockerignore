@@ -1,0 +1,52 @@
+# Control de versiones y secretos
+.git
+.gitignore
+.env
+**/.env
+**/.env.*
+!.env.example
+
+# Entornos y artefactos de Python / Node
+**/venv
+**/.venv
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/node_modules
+frontend/dist
+backend/media
+backend/staticfiles
+
+# Logs, respaldos y volcados
+**/*.log
+**/*.dump
+**/*.backup
+**/*.bak
+**/*.sql.gz
+respaldar.ps1
+restaurar.ps1
+
+# Datos y resultados de validación: nunca dentro de la imagen web
+**/*.csv
+**/*.xlsx
+backend/data
+data
+backend/*.json
+!backend/hashes_aprobados.json
+backend/*.png
+backend/*.md
+backend/*.txt
+!backend/requirements.txt
+backend/sql
+backend/futuro
+sistema_validado_v3
+
+# Documentación / evidencias (no necesarias para servir la app)
+evidencias_iteracion*
+*.png
+*.md
+descargar_diagrama_actividades.html
+scratch
+.DS_Store
+Thumbs.db

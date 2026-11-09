@@ -18,7 +18,7 @@ class LLMEvaluationError(Exception):
 # Configuración del servicio (permite sobreescritura desde settings de Django)
 OLLAMA_BASE_URL = getattr(settings, "OLLAMA_BASE_URL", "http://localhost:11434")
 OLLAMA_MODEL = getattr(settings, "OLLAMA_MODEL", "llama3:8b")
-OLLAMA_TIMEOUT = getattr(settings, "OLLAMA_TIMEOUT", 120)
+OLLAMA_TIMEOUT = getattr(settings, "OLLAMA_TIMEOUT", 180)
 
 
 def _extraer_json(texto: str) -> dict:
@@ -50,21 +50,23 @@ def _extraer_json(texto: str) -> dict:
 
 def _validar_y_convertir_resultado(datos: dict) -> dict:
     """
-    Valida la presencia y formato de los 5 criterios numéricos y el campo feedback.
+    Valida la presencia y formato de los criterios numéricos, incluyendo
+    banda_coherencia y banda_cohesion (1-9) y el feedback cualitativo.
     """
     if not isinstance(datos, dict):
         raise ValueError("Los datos procesados no corresponden a un objeto/diccionario.")
 
-    campos_numericos = [
+    resultado = {}
+
+    # 1. Criterios flotantes principales
+    criterios_base = [
         "task_response",
-        "coherence_cohesion",
         "lexical_resource",
         "range_accuracy",
         "overall",
     ]
 
-    resultado = {}
-    for campo in campos_numericos:
+    for campo in criterios_base:
         if campo not in datos:
             raise ValueError(f"Falta el campo requerido en la respuesta: '{campo}'")
         try:
@@ -74,11 +76,45 @@ def _validar_y_convertir_resultado(datos: dict) -> dict:
                 f"El valor del campo '{campo}' no es un número válido: {datos.get(campo)}"
             ) from err
 
+    # 2. Bandas individuales de Coherencia y Cohesión (enteros entre 1 y 9)
+    # Soporta tanto claves nuevas como derivación de coherence_cohesion si el LLM omite alguna
+    def _parsear_banda(clave: str, valor_fallback: float) -> int:
+        val = datos.get(clave)
+        if val is not None:
+            try:
+                b = int(round(float(val)))
+                return max(1, min(9, b))
+            except (TypeError, ValueError):
+                pass
+        return max(1, min(9, int(round(valor_fallback))))
+
+    coherence_cohesion_raw = datos.get("coherence_cohesion")
+    fallback_score = float(coherence_cohesion_raw) if coherence_cohesion_raw is not None else resultado["overall"]
+
+    b_coherencia = _parsear_banda("banda_coherencia", fallback_score)
+    b_cohesion = _parsear_banda("banda_cohesion", fallback_score)
+
+    resultado["banda_coherencia"] = b_coherencia
+    resultado["banda_cohesion"] = b_cohesion
+
+    # Valor consolidado coherence_cohesion para compatibilidad
+    if coherence_cohesion_raw is not None:
+        try:
+            resultado["coherence_cohesion"] = round(float(coherence_cohesion_raw), 1)
+        except (TypeError, ValueError):
+            resultado["coherence_cohesion"] = round((b_coherencia + b_cohesion) / 2.0, 1)
+    else:
+        resultado["coherence_cohesion"] = round((b_coherencia + b_cohesion) / 2.0, 1)
+
+    # 3. Retroalimentación general y específica
     feedback = datos.get("feedback")
     if feedback is None or not str(feedback).strip():
         raise ValueError("El campo 'feedback' es obligatorio y no puede estar vacío.")
 
     resultado["feedback"] = str(feedback).strip()
+    resultado["justificacion_coherencia"] = str(datos.get("justificacion_coherencia") or "").strip()
+    resultado["justificacion_cohesion"] = str(datos.get("justificacion_cohesion") or "").strip()
+
     return resultado
 
 

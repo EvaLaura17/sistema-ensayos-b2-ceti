@@ -1,0 +1,14 @@
+# ==============================================================================
+# Dependencias de la LAPTOP (worker procesar_cola + scripts de validación).
+# Incluye todo lo del servicio web más el pipeline de evaluación.
+# Requiere además, fuera de pip: Java (LanguageTool) y Ollama (llama3:8b).
+# Instalar con:  pip install -r requirements-worker.txt
+# ==============================================================================
+-r requirements.txt
+
+requests>=2.32.0
+language-tool-python>=3.4.0
+pandas>=2.2.0
+matplotlib>=3.8.0
+scipy>=1.12.0
+

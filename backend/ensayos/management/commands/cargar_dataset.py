@@ -13,7 +13,7 @@ from ensayos.models import DatasetReferencia
 
 class Command(BaseCommand):
     help = (
-        "Carga y limpia el dataset IELTS Writing Scored Essays (filtrando nivel B2 aprox. 5.5-6.5) "
+        "Carga y limpia el dataset IELTS Writing Scored Essays (rango completo 1.0 a 9.0) "
         "en el modelo DatasetReferencia para validación ground truth."
     )
 
@@ -156,16 +156,16 @@ class Command(BaseCommand):
             )
             return
 
-        # 4. Filtrar filas donde Overall esté entre 5.5 y 6.5 (aprox. B2)
+        # 4. Filtrar filas donde Overall esté en el rango disponible (1.0 a 9.0)
         total_crudos = len(df)
-        df_b2 = df[(df["overall"] >= 5.5) & (df["overall"] <= 6.5)].copy()
+        df_rango = df[(df["overall"] >= 1.0) & (df["overall"] <= 9.0)].copy()
 
         # 5. Limpieza:
         # a) Eliminar filas con Essay vacío o menor a 50 palabras
-        df_b2["word_count"] = df_b2["essay"].apply(
+        df_rango["word_count"] = df_rango["essay"].apply(
             lambda x: len(str(x).split()) if pd.notna(x) and str(x).strip() else 0
         )
-        df_clean = df_b2[df_b2["word_count"] >= 50].copy()
+        df_clean = df_rango[df_rango["word_count"] >= 50].copy()
 
         # b) Eliminar duplicados por columna Essay
         df_final = df_clean.drop_duplicates(subset=["essay"]).copy()
@@ -197,10 +197,10 @@ class Command(BaseCommand):
         promedio_palabras = df_final["word_count"].mean()
 
         self.stdout.write(self.style.SUCCESS("\n" + "=" * 55))
-        self.stdout.write(self.style.SUCCESS("        RESUMEN DE CARGA DE DATASET REFERENCIA (B2)        "))
+        self.stdout.write(self.style.SUCCESS("    RESUMEN DE CARGA DE DATASET REFERENCIA (1.0 - 9.0)   "))
         self.stdout.write(self.style.SUCCESS("=" * 55))
         self.stdout.write(f"- Total filas en CSV original:   {total_crudos}")
-        self.stdout.write(f"- Total ensayos B2 cargados:     {total_final}")
+        self.stdout.write(f"- Total ensayos cargados:        {total_final}")
         self.stdout.write(f"- Promedio Overall:             {promedio_overall:.2f}")
         self.stdout.write(f"- Rango Overall:                [{min_overall:.1f} - {max_overall:.1f}]")
         self.stdout.write(f"- Longitud promedio de Essay:   {promedio_palabras:.1f} palabras")

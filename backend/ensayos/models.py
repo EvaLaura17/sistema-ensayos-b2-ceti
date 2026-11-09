@@ -121,6 +121,8 @@ class Ensayo(models.Model):
     ESTADO_CHOICES = [
         ("BORRADOR", "Borrador"),
         ("ENVIADO", "Enviado"),
+        ("EN_COLA", "En Cola"),
+        ("PROCESANDO", "Procesando"),
         ("EVALUADO", "Evaluado"),
         ("ERROR", "Error"),
     ]
@@ -143,8 +145,14 @@ class Ensayo(models.Model):
     fuente = models.CharField(max_length=20, choices=FUENTE_CHOICES, default="TEXTO_DIRECTO")
     archivo_pdf = models.FileField(upload_to="ensayos_pdf/", null=True, blank=True)
     total_palabras = models.PositiveIntegerField(default=0)
-    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default="ENVIADO", blank=True, null=True)
+    estado = models.CharField(max_length=20, choices=ESTADO_CHOICES, default="EN_COLA", blank=True, null=True)
     tipo_test = models.CharField(max_length=20, choices=TIPO_TEST_CHOICES, default="PRACTICA")
+    intentos_evaluacion = models.IntegerField(default=0)
+    fecha_inicio_procesamiento = models.DateTimeField(null=True, blank=True)
+    error_evaluacion = models.TextField(null=True, blank=True)
+    tiempo_redaccion_segundos = models.IntegerField(null=True, blank=True)
+    intentos_pegado = models.IntegerField(null=True, blank=True)
+    ultimo_guardado_borrador = models.DateTimeField(null=True, blank=True)
     fecha_entrega = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -168,20 +176,58 @@ class Ensayo(models.Model):
         )
 
 
+class WorkerHeartbeat(models.Model):
+    id = models.IntegerField(primary_key=True, default=1)
+    ultimo_latido = models.DateTimeField(auto_now=True)
+    estado = models.CharField(max_length=20, default="ACTIVO")
+    version_worker = models.CharField(max_length=30, default="v3_laptop")
+
+    class Meta:
+        db_table = "worker_heartbeats"
+        managed = False
+        verbose_name = "Latido de Worker"
+        verbose_name_plural = "Latidos de Worker"
+
+
+class ConsentimientoInformado(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    estudiante = models.OneToOneField(
+        Usuario,
+        on_delete=models.CASCADE,
+        related_name="consentimiento",
+        db_column="estudiante_id"
+    )
+    aceptado = models.BooleanField(default=False)
+    version_documento = models.CharField(max_length=20, default="v1.0-2026")
+    fecha_firma = models.DateTimeField(null=True, blank=True)
+    fecha_retiro = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "consentimientos_informados"
+        managed = False
+        verbose_name = "Consentimiento Informado"
+        verbose_name_plural = "Consentimientos Informados"
+
+
+class CodigoAnonimoEstudiante(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    estudiante = models.OneToOneField(
+        Usuario,
+        on_delete=models.CASCADE,
+        related_name="codigo_anonimo",
+        db_column="estudiante_id"
+    )
+    codigo = models.CharField(max_length=30, unique=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "codigos_anonimos_estudiantes"
+        managed = False
+        verbose_name = "Código Anónimo de Estudiante"
+        verbose_name_plural = "Códigos Anónimos de Estudiantes"
+
+
 class Evaluacion(models.Model):
-    """
-    Evaluacion alineada con Figura 1.2 de la tesis.
-
-    Formula indice de error (pesos fijos 25% cada componente):
-        eg  = MIN(1, errores_gramaticales / (total_palabras * 0.08))
-        el  = MIN(1, errores_lexicos      / (total_palabras * 0.08))
-        ech = (9 - banda_cohesion)   / 8
-        eco = (9 - banda_coherencia) / 8
-        indice_error = 0.25*eg + 0.25*el + 0.25*ech + 0.25*eco
-
-    0.0 = sin errores y maxima coherencia/cohesion
-    1.0 = errores maximos y minima coherencia/cohesion
-    """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     ensayo = models.OneToOneField(
         Ensayo,
@@ -189,19 +235,31 @@ class Evaluacion(models.Model):
         db_column='ensayo_id',
         related_name='evaluacion'
     )
+    version_pipeline = models.CharField(max_length=20, null=True, blank=True)
+    version_reglas = models.CharField(max_length=20, null=True, blank=True)
+    modelo_llm = models.CharField(max_length=50, null=True, blank=True)
+    tiempo_evaluacion_segundos = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    total_palabras = models.PositiveIntegerField(null=True, blank=True)
+    total_errores = models.IntegerField(null=True, blank=True)
     errores_gramaticales = models.IntegerField()
     errores_lexicos = models.IntegerField()
-    banda_coherencia = models.IntegerField(
-        help_text="Banda MCER de coherencia (1=bajo, 9=nativo)"
-    )
-    banda_cohesion = models.IntegerField(
-        help_text="Banda MCER de cohesion (1=bajo, 9=nativo)"
-    )
-    indice_error = models.DecimalField(
-        max_digits=5,
-        decimal_places=4,
-        help_text="Indice ponderado segun Figura 1.2 (0.0-1.0)"
-    )
+    banda_coherencia = models.IntegerField()
+    banda_cohesion = models.IntegerField()
+    banda_coherencia_raw = models.IntegerField(null=True, blank=True)
+    banda_cohesion_raw = models.IntegerField(null=True, blank=True)
+    banda_coherencia_ajustada = models.IntegerField(null=True, blank=True)
+    banda_cohesion_ajustada = models.IntegerField(null=True, blank=True)
+    e_g = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
+    e_l = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
+    e_ch = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
+    e_co = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
+    indice_error = models.DecimalField(max_digits=6, decimal_places=4)
+    interpretacion_mcer = models.CharField(max_length=50, null=True, blank=True)
+    area_mayor_error = models.CharField(max_length=100, null=True, blank=True)
+    z_scores = models.JSONField(null=True, blank=True)
+    detalle_errores = models.JSONField(null=True, blank=True)
+    student_feedback = models.JSONField(null=True, blank=True)
+    respuesta_llm_cruda = models.JSONField(null=True, blank=True)
     retroalimentacion_general = models.TextField(null=True, blank=True)
     fecha_evaluacion = models.DateTimeField(auto_now_add=True)
 
@@ -215,19 +273,22 @@ class Evaluacion(models.Model):
     def calcular_indice(cls, errores_gramaticales, errores_lexicos,
                         banda_cohesion, banda_coherencia, total_palabras):
         """
-        Calcula indice_error segun Figura 1.2 de la tesis.
-        Retorna float en [0.0, 1.0]
+        Calcula indice_error delegando en el servicio oficial calcular_indice_error.
+        Garantiza consistencia absoluta con la Figura 1.2.
         """
-        if total_palabras <= 0:
-            return 1.0
-        v_eg  = min(1.0, errores_gramaticales / (total_palabras * 0.08))
-        v_el  = min(1.0, errores_lexicos      / (total_palabras * 0.08))
-        v_ech = (9 - banda_cohesion)   / 8.0
-        v_eco = (9 - banda_coherencia) / 8.0
-        return round(0.25 * v_eg + 0.25 * v_el + 0.25 * v_ech + 0.25 * v_eco, 4)
+        from evaluaciones.indice_error_service import calcular_indice_error
+        res = calcular_indice_error(
+            errores_gramaticales=errores_gramaticales,
+            errores_lexicos=errores_lexicos,
+            banda_cohesion=banda_cohesion,
+            banda_coherencia=banda_coherencia,
+            total_palabras=total_palabras
+        )
+        return res["indice_error"]
 
     def __str__(self):
         return f"Evaluacion de {self.ensayo.estudiante.get_full_name()} | IE={self.indice_error}"
+
 
 
 class DatasetReferencia(models.Model):

@@ -8,20 +8,44 @@ from rest_framework.response import Response
 from django.db import connection
 from django.core.mail import send_mail
 from django.conf import settings
-from usuarios.permissions import EsDocente, EsEstudiante, EsDocenteOEstudianteLectura, EsDocenteOEstudianteEntrega
+from usuarios.permissions import (
+    EsDocente,
+    EsEstudiante,
+    EsDocenteOEstudianteLectura,
+    EsDocenteOEstudianteEntrega,
+    EsPropietarioODocenteEnsayo,
+    EsDocenteDeConsigna,
+    EsDocenteDeParalelo,
+)
 from usuarios.models import Usuario, Rol
-from .models import Consigna, Paralelo, Ensayo
+from .models import Consigna, Paralelo, Ensayo, ConsentimientoInformado
 from .serializers import ConsignaSerializer, ParaleloSerializer, EnsayoSerializer
+from .consentimiento_texto import (
+    VERSION_DOCUMENTO_CONSENTIMIENTO,
+    obtener_documento_consentimiento,
+)
+
+
+def tiene_consentimiento_vigente(user) -> bool:
+    """Verifica si el estudiante tiene un consentimiento informado aceptado y sin retiro."""
+    if not user or not user.is_authenticated:
+        return False
+    if getattr(user, "rol", None) and user.rol.nombre != "ESTUDIANTE":
+        return True
+    return ConsentimientoInformado.objects.filter(
+        estudiante=user,
+        aceptado=True,
+        fecha_retiro__isnull=True,
+    ).exists()
 
 
 def generar_password_temporal():
     """
-    Genera una contraseña temporal segura y legible, ej: Ceti-9k4w2m
+    Genera una contraseña temporal segura y legible, ej: Coach-9k4w2m
     """
     caracteres = "23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"
     codigo = "".join(secrets.choice(caracteres) for _ in range(6))
-    return f"Ceti-{codigo}"
-
+    return f"Coach-{codigo}"
 
 def generar_username_estudiante(nombre, ci):
     """
@@ -43,7 +67,7 @@ def generar_username_estudiante(nombre, ci):
 
 class ParaleloViewSet(viewsets.ModelViewSet):
     serializer_class = ParaleloSerializer
-    permission_classes = [EsDocenteOEstudianteLectura]
+    permission_classes = [EsDocenteOEstudianteLectura, EsDocenteDeParalelo]
 
     def get_queryset(self):
         user = self.request.user
@@ -83,6 +107,116 @@ class ParaleloViewSet(viewsets.ModelViewSet):
             except Usuario.DoesNotExist:
                 pass
         serializer.save()
+
+    @action(detail=False, methods=['get'], url_path='analiticas-docente')
+    def analiticas_docente(self, request):
+        """
+        Devuelve el consolidado analítico de todos los paralelos del docente autenticado (Actividad 20).
+        """
+        if not request.user.is_authenticated or not request.user.rol or request.user.rol.nombre not in ["DOCENTE", "ADMINISTRADOR"]:
+            return Response({"detail": "No tiene permisos para ver las analíticas grupales."}, status=status.HTTP_403_FORBIDDEN)
+
+        paralelo_id = request.query_params.get('paralelo_id')
+        docente_id = str(request.user.id) if request.user.rol.nombre == "DOCENTE" else None
+        from .analytics_service import obtener_analitica_grupal
+        datos = obtener_analitica_grupal(paralelo_id=paralelo_id, docente_id=docente_id)
+        return Response(datos, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['get'], url_path='analiticas')
+    def analiticas_paralelo(self, request, pk=None):
+        """
+        Devuelve las analíticas de seguimiento grupal de un paralelo específico (Actividad 20).
+        """
+        if not request.user.is_authenticated or not request.user.rol or request.user.rol.nombre not in ["DOCENTE", "ADMINISTRADOR"]:
+            return Response({"detail": "No tiene permisos para ver las analíticas grupales."}, status=status.HTTP_403_FORBIDDEN)
+
+        paralelo = self.get_object()
+        docente_id = str(request.user.id) if request.user.rol.nombre == "DOCENTE" else None
+        from .analytics_service import obtener_analitica_grupal
+        datos = obtener_analitica_grupal(paralelo_id=str(paralelo.id), docente_id=docente_id)
+        return Response(datos, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'], url_path='exportar-analiticas')
+    def exportar_analiticas(self, request):
+        """
+        Exporta el reporte analítico consolidado o por paralelo.
+        Soporta formato='xlsx' (Excel dinámico y colorido estructurado por columnas) o formato='csv' (tabular limpio).
+        """
+        if not request.user.is_authenticated or not request.user.rol or request.user.rol.nombre not in ["DOCENTE", "ADMINISTRADOR"]:
+            return Response({"detail": "No tiene permisos para exportar analíticas grupales."}, status=status.HTTP_403_FORBIDDEN)
+
+        paralelo_id = request.query_params.get('paralelo_id')
+        formato = request.query_params.get('formato', 'xlsx').lower().strip()
+        docente_id = str(request.user.id) if request.user.rol.nombre == "DOCENTE" else None
+
+        from .analytics_service import (
+            obtener_analitica_grupal,
+            generar_excel_analiticas_grupal,
+            generar_csv_analiticas_grupal
+        )
+        datos = obtener_analitica_grupal(paralelo_id=paralelo_id, docente_id=docente_id)
+        from django.http import HttpResponse
+
+        nombre_archivo_base = f"reporte_analiticas_{paralelo_id or 'consolidado'}"
+
+        if formato == 'csv':
+            csv_content = generar_csv_analiticas_grupal(datos)
+            response = HttpResponse(csv_content, content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = f'attachment; filename="{nombre_archivo_base}.csv"'
+            return response
+
+        excel_buf = generar_excel_analiticas_grupal(datos)
+        response = HttpResponse(
+            excel_buf.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        response['Content-Disposition'] = f'attachment; filename="{nombre_archivo_base}.xlsx"'
+        return response
+
+    @action(detail=False, methods=['get'], url_path='reporte-avance-temporal')
+    def reporte_avance_temporal(self, request):
+        """
+        Genera el informe de avance temporal de los estudiantes por paralelo en:
+        semana (7 días), mes (30 días) o 3 meses (90 días).
+        Soporta formatos: 'json' (para visualización dinámica), 'xlsx' (Excel colorido) o 'csv'.
+        """
+        if not request.user.is_authenticated or not request.user.rol or request.user.rol.nombre not in ["DOCENTE", "ADMINISTRADOR"]:
+            return Response({"detail": "No tiene permisos para ver reportes de avance."}, status=status.HTTP_403_FORBIDDEN)
+
+        paralelo_id = request.query_params.get('paralelo_id')
+        periodo = request.query_params.get('periodo', 'mes')
+        formato = request.query_params.get('formato', 'json').lower().strip()
+        docente_id = str(request.user.id) if request.user.rol.nombre == "DOCENTE" else None
+
+        from .analytics_service import (
+            obtener_reporte_avance_temporal,
+            generar_excel_avance_temporal,
+            generar_csv_avance_temporal
+        )
+        datos_avance = obtener_reporte_avance_temporal(
+            paralelo_id=paralelo_id,
+            docente_id=docente_id,
+            periodo=periodo
+        )
+
+        from django.http import HttpResponse
+        nombre_archivo_base = f"reporte_avance_{datos_avance.get('periodo', 'mes')}_{paralelo_id or 'consolidado'}"
+
+        if formato == 'xlsx':
+            excel_buf = generar_excel_avance_temporal(datos_avance)
+            response = HttpResponse(
+                excel_buf.getvalue(),
+                content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            )
+            response['Content-Disposition'] = f'attachment; filename="{nombre_archivo_base}.xlsx"'
+            return response
+        elif formato == 'csv':
+            csv_content = generar_csv_avance_temporal(datos_avance)
+            response = HttpResponse(csv_content, content_type='text/csv; charset=utf-8-sig')
+            response['Content-Disposition'] = f'attachment; filename="{nombre_archivo_base}.csv"'
+            return response
+
+        return Response(datos_avance, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get', 'post'], url_path='estudiantes')
     def gestionar_estudiantes(self, request, pk=None):
@@ -155,17 +289,17 @@ class ParaleloViewSet(viewsets.ModelViewSet):
 
             rol_estudiante, _ = Rol.objects.get_or_create(nombre="ESTUDIANTE")
             username_generado = generar_username_estudiante(nombre, ci_input)
-            es_nuevo_usuario = False
-            temp_password = None
+            es_nuevo_usuario = True
+            temp_password = generar_password_temporal()
 
-            # 3. Obtener o Crear el Estudiante
+            # 3. Obtener o Crear el Estudiante y asignar contraseña temporal de acceso (con cambio obligatorio)
             if user_con_ci:
                 estudiante = user_con_ci
                 estudiante.nombre = nombre
                 estudiante.apellido = apellido
                 estudiante.email = email_custom
                 estudiante.activo = True
-                # Preservar contraseña existente (no se sobreescribe)
+                estudiante.set_temporary_password(temp_password)
                 estudiante.save()
             elif user_con_email:
                 estudiante = user_con_email
@@ -174,11 +308,9 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                 if ci_int is not None:
                     estudiante.ci = ci_int
                 estudiante.activo = True
-                # Preservar contraseña existente (no se sobreescribe)
+                estudiante.set_temporary_password(temp_password)
                 estudiante.save()
             else:
-                es_nuevo_usuario = True
-                temp_password = generar_password_temporal()
                 estudiante = Usuario(
                     nombre=nombre,
                     apellido=apellido,
@@ -187,7 +319,7 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                     rol=rol_estudiante,
                     activo=True
                 )
-                estudiante.set_password(temp_password)
+                estudiante.set_temporary_password(temp_password)
                 estudiante.save()
 
             # 4. Matricular en la tabla estudiantes_paralelos si no está inscrito
@@ -198,51 +330,38 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                     ON CONFLICT (estudiante_id, paralelo_id) DO NOTHING;
                 """, [str(estudiante.id), str(paralelo.id)])
 
-            # 5. Enviar correo formal con credenciales (nuevo) o confirmación de inscripción (existente)
+            # 5. Enviar correo formal de bienvenida con sus credenciales y contraseña temporal
             email_enviado = False
             email_destinatario = estudiante.email
             if email_destinatario:
-                if es_nuevo_usuario:
-                    asunto = f"CETI • Acceso a la Plataforma de Ensayos ({paralelo.nombre})"
-                    mensaje = (
-                        f"Estimado/a {estudiante.get_full_name()},\n\n"
-                        f"Has sido registrado/a en el Sistema Web de Evaluación de Ensayos en Inglés (Nivel B2) "
-                        f"del Centro de Enseñanza y Traducción de Idiomas (CETI) - Univalle.\n\n"
-                        f"Tus datos de acceso iniciales son:\n"
-                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                        f"👤 Usuario de acceso: {username_generado} (o con tu C.I.: {ci_input})\n"
-                        f"📧 Correo registrado: {email_destinatario}\n"
-                        f"🔑 Contraseña Temporal: {temp_password}\n"
-                        f"👥 Paralelo: {paralelo.nombre} ({paralelo.nivel_mcer})\n"
-                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                        f"Instrucciones de primer ingreso:\n"
-                        f"1. Accede a la plataforma web de Ensayos CETI.\n"
-                        f"2. Inicia sesión con tu C.I. o Usuario y la Contraseña Temporal indicada arriba.\n"
-                        f"3. Por seguridad, te recomendamos cambiar tu contraseña temporal desde tu panel de estudiante o mediante la opción de restablecimiento.\n\n"
-                        f"Atentamente,\n"
-                        f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
-                        f"Universidad Privada del Valle"
-                    )
-                else:
-                    asunto = f"CETI • Inscripción al Paralelo ({paralelo.nombre})"
-                    mensaje = (
-                        f"Estimado/a {estudiante.get_full_name()},\n\n"
-                        f"Has sido inscrito/a en el paralelo {paralelo.nombre} ({paralelo.nivel_mcer}) "
-                        f"en el Sistema Web de Evaluación de Ensayos en Inglés (CETI - Univalle).\n\n"
-                        f"Tus datos de acceso a la plataforma son:\n"
-                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                        f"👤 Usuario de acceso: {username_generado} (o con tu C.I.: {estudiante.ci or ci_input})\n"
-                        f"📧 Correo registrado: {email_destinatario}\n"
-                        f"🔑 Contraseña: Tu contraseña actual (continúa usando la clave que ya tenías registrada)\n"
-                        f"👥 Paralelo: {paralelo.nombre} ({paralelo.nivel_mcer})\n"
-                        f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                        f"Si no recuerdas tu contraseña, puedes recuperarla fácilmente usando la opción '¿Olvidaste tu contraseña?' en la pantalla de inicio de sesión.\n\n"
-                        f"Atentamente,\n"
-                        f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
-                        f"Universidad Privada del Valle"
-                    )
+                asunto = f"EssayCoach • Welcome to the B2 Essay Evaluation System ({paralelo.nombre})"
+                mensaje = (
+                    f"Dear {estudiante.get_full_name()},\n\n"
+                    f"Welcome to \"EssayCoach, Sistema de Evaluación de ensayos B2\" (B2 Essay Evaluation System) "
+                    f"at Centro de Enseñanza y Traducción de Idiomas (CETI) - Universidad Privada del Valle!\n\n"
+                    f"Your teacher has registered you in the following course:\n"
+                    f"📌 Course: {paralelo.nombre} - Level {paralelo.nivel_mcer}\n\n"
+                    f"Here are your initial platform access credentials:\n"
+                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                    f"📧 Registered Email: {email_destinatario}\n"
+                    f"🆔 Student ID (C.I.): {estudiante.ci or ci_input}\n"
+                    f"👤 Username: {username_generado}\n"
+                    f"🔑 Temporary Password: {temp_password}\n"
+                    f"👥 Parallel / Course: {paralelo.nombre} - Level {paralelo.nivel_mcer}\n"
+                    f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                    f"Getting Started Instructions:\n"
+                    f"1. Access the EssayCoach platform.\n"
+                    f"2. Log in using your Registered Email (or Student ID / Username) and the Temporary Password shown above.\n"
+                    f"3. For security reasons, please change your temporary password after logging in via your profile or the 'Forgot your password?' option.\n"
+                    f"4. View your assigned essay prompts and begin drafting your essays in English to receive automated pedagogical feedback.\n\n"
+                    f"If you have any questions or difficulties accessing your account, please reach out to your instructor.\n\n"
+                    f"Best regards,\n"
+                    f"EssayCoach Academic Team\n"
+                    f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                    f"Universidad Privada del Valle"
+                )
 
-                sender_email = getattr(settings, "EMAIL_HOST_USER", None) or getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
+                sender_email = f"EssayCoach • CETI <{settings.EMAIL_HOST_USER}>" if getattr(settings, "EMAIL_HOST_USER", None) else getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
                 try:
                     send_mail(
                         subject=asunto,
@@ -252,9 +371,9 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                         fail_silently=False
                     )
                     email_enviado = True
-                    print(f"[CETI Registro Estudiante] Correo enviado a {email_destinatario}")
+                    print(f"[EssayCoach Registro Estudiante] Correo de bienvenida enviado a {email_destinatario}")
                 except Exception as err_mail:
-                    print(f"[Error Envío Correo CETI Registro]: {err_mail}")
+                    print(f"[Error Envío Correo EssayCoach Registro]: {err_mail}")
                     email_enviado = False
 
             return Response({
@@ -344,29 +463,34 @@ class ParaleloViewSet(viewsets.ModelViewSet):
 
             if regenerar_password:
                 temp_password = generar_password_temporal()
-                estudiante.set_password(temp_password)
+                estudiante.set_temporary_password(temp_password)
 
                 # Enviar correo con la nueva contraseña
-                asunto = f"CETI • Nuevas Credenciales de Acceso ({paralelo.nombre})"
+                asunto = f"EssayCoach • New Temporary Password ({paralelo.nombre})"
                 username_actualizado = generar_username_estudiante(nombre, str(estudiante.ci or ci_input))
                 mensaje = (
-                    f"Estimado/a {estudiante.get_full_name()},\n\n"
-                    f"Se han actualizado tus datos de acceso al Sistema de Ensayos B2 (CETI - Univalle):\n\n"
+                    f"Dear {estudiante.get_full_name()},\n\n"
+                    f"Your access credentials for \"EssayCoach, Sistema de Evaluación de ensayos B2\" have been updated:\n\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"👤 Usuario de acceso: {username_actualizado} (o C.I.: {estudiante.ci or ci_input})\n"
-                    f"📧 Correo: {estudiante.email}\n"
-                    f"🔑 Nueva Contraseña Temporal: {temp_password}\n"
-                    f"👥 Paralelo: {paralelo.nombre}\n"
+                    f"📧 Registered Email: {estudiante.email}\n"
+                    f"🆔 Student ID (C.I.): {estudiante.ci or ci_input}\n"
+                    f"👤 Username: {username_actualizado}\n"
+                    f"🔑 New Temporary Password: {temp_password}\n"
+                    f"👥 Course / Parallel: {paralelo.nombre}\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                    f"Inicia sesión y actualiza tu clave cuando lo desees.\n\n"
-                    f"Atentamente,\nCETI - Univalle"
+                    f"Please log in to the platform and update your password in your profile settings when convenient.\n\n"
+                    f"Best regards,\n"
+                    f"EssayCoach Academic Team\n"
+                    f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                    f"Universidad Privada del Valle"
                 )
-                sender_email = getattr(settings, "EMAIL_HOST_USER", None) or getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
+                sender_email = f"EssayCoach • CETI <{settings.EMAIL_HOST_USER}>" if getattr(settings, "EMAIL_HOST_USER", None) else getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
                 try:
                     send_mail(asunto, mensaje, sender_email, [estudiante.email], fail_silently=False)
                     email_enviado = True
+                    print(f"[EssayCoach Regenerar Password] Correo enviado a {estudiante.email}")
                 except Exception as e:
-                    print(f"[Error Envío Correo Edición]: {e}")
+                    print(f"[Error Envío Correo EssayCoach Regenerar]: {e}")
 
             estudiante.save()
 
@@ -389,14 +513,16 @@ GrupoViewSet = ParaleloViewSet
 
 class ConsignaViewSet(viewsets.ModelViewSet):
     serializer_class = ConsignaSerializer
-    permission_classes = [EsDocenteOEstudianteLectura]
+    permission_classes = [EsDocenteOEstudianteLectura, EsDocenteDeConsigna]
 
     def get_queryset(self):
         user = self.request.user
         if not user.is_authenticated or not user.rol:
             return Consigna.objects.none()
 
-        if user.rol.nombre == "DOCENTE":
+        if user.rol.nombre == "ADMINISTRADOR":
+            return Consigna.objects.all().order_by('-fecha_creacion')
+        elif user.rol.nombre == "DOCENTE":
             return Consigna.objects.filter(paralelo__docente=user).order_by('-fecha_creacion')
         elif user.rol.nombre == "ESTUDIANTE":
             with connection.cursor() as cursor:
@@ -422,13 +548,16 @@ from .validators import validar_calidad_ensayo
 
 class EnsayoViewSet(viewsets.ModelViewSet):
     serializer_class = EnsayoSerializer
-    permission_classes = [EsDocenteOEstudianteEntrega]
+    permission_classes = [EsDocenteOEstudianteEntrega, EsPropietarioODocenteEnsayo]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def get_queryset(self):
         user = self.request.user
         if not user.is_authenticated or not user.rol:
             return Ensayo.objects.none()
+
+        if user.rol.nombre == "ADMINISTRADOR":
+            return Ensayo.objects.all().select_related('consigna', 'consigna__paralelo', 'estudiante').order_by("-fecha_entrega")
 
         if user.rol.nombre == "DOCENTE":
             qs = Ensayo.objects.filter(consigna__paralelo__docente=user).select_related('consigna', 'consigna__paralelo', 'estudiante').order_by("-fecha_entrega")
@@ -453,28 +582,208 @@ class EnsayoViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         """
-        Crea un ensayo garantizando atomicidad transaccional:
-        validación de archivo PDF o texto directo, extracción, control de calidad y persistencia.
+        Crea o promueve un ensayo a EN_COLA garantizando atomicidad transaccional:
+        Si existía un borrador previo para esta consigna y estudiante, lo promueve a EN_COLA.
         """
-        return super().create(request, *args, **kwargs)
+        from django.utils import timezone
+        if request.user.is_authenticated and getattr(request.user, 'debe_cambiar_password', False):
+            return Response(
+                {
+                    "detail": "Debe cambiar su contraseña temporal obligatoriamente antes de enviar ensayos al sistema.",
+                    "password_temporal": "Debe cambiar su contraseña temporal obligatoriamente antes de enviar ensayos al sistema.",
+                    "debe_cambiar_password": True,
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = request.user
+        consigna = serializer.validated_data.get('consigna')
+        tipo_test = serializer.validated_data.get('tipo_test', 'PRACTICA')
+        fuente = serializer.validated_data.get('fuente', 'TEXTO_DIRECTO')
+        texto = serializer.validated_data.get('texto')
+        total_palabras = serializer.validated_data.get('total_palabras', 0)
+        tiempo_redaccion = request.data.get('tiempo_redaccion_segundos')
+        intentos_pegado = request.data.get('intentos_pegado')
+
+        # Buscar si existía un borrador previo para este estudiante y consigna
+        borrador = Ensayo.objects.filter(
+            estudiante=user,
+            consigna=consigna,
+            estado='BORRADOR'
+        ).first()
+
+        if borrador:
+            borrador.texto = texto
+            borrador.total_palabras = total_palabras
+            borrador.fuente = fuente
+            borrador.tipo_test = tipo_test
+            borrador.estado = 'EN_COLA'
+            borrador.intentos_evaluacion = 0
+            borrador.error_evaluacion = None
+            borrador.fecha_inicio_procesamiento = None
+            borrador.fecha_entrega = timezone.now()
+            if tiempo_redaccion is not None:
+                try:
+                    borrador.tiempo_redaccion_segundos = int(tiempo_redaccion)
+                except (ValueError, TypeError):
+                    pass
+            if intentos_pegado is not None:
+                try:
+                    borrador.intentos_pegado = int(intentos_pegado)
+                except (ValueError, TypeError):
+                    pass
+            borrador.save()
+            salida_serializer = self.get_serializer(borrador)
+            return Response(salida_serializer.data, status=status.HTTP_201_CREATED)
+        else:
+            self.perform_create(serializer)
+            headers = self.get_success_headers(serializer.data)
+            return Response(serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
     def perform_create(self, serializer):
         user = self.request.user
-        # Respetar la fuente inferida en la validación (PDF o TEXTO_DIRECTO)
         fuente = serializer.validated_data.get('fuente', 'TEXTO_DIRECTO')
         tipo_test = serializer.validated_data.get('tipo_test', 'PRACTICA')
-        if user.rol and user.rol.nombre == "ESTUDIANTE":
-            serializer.save(
-                estudiante=user,
-                fuente=fuente,
-                tipo_test=tipo_test
+        serializer.save(
+            estudiante=user,
+            fuente=fuente,
+            tipo_test=tipo_test
+        )
+
+    @action(detail=False, methods=['post'], url_path='guardar-borrador')
+    def guardar_borrador(self, request):
+        """
+        Guardado automático silencioso en segundo plano cada 30 segundos.
+        Actualiza o crea un ensayo con estado 'BORRADOR'.
+        Este guardado NUNCA pone el ensayo en 'EN_COLA' ni corre validaciones bloqueantes.
+        """
+        from django.utils import timezone
+        user = request.user
+        if not user.is_authenticated:
+            return Response({"detail": "Autenticación requerida."}, status=status.HTTP_401_UNAUTHORIZED)
+        if getattr(user, 'debe_cambiar_password', False):
+            return Response(
+                {
+                    "detail": "Debe cambiar su contraseña temporal antes de redactar o guardar borradores.",
+                    "debe_cambiar_password": True,
+                },
+                status=status.HTTP_403_FORBIDDEN,
             )
+        if not tiene_consentimiento_vigente(user):
+            return Response(
+                {
+                    "consentimiento": "Se requiere un consentimiento informado vigente para guardar borradores o enviar ensayos.",
+                    "detail": "Se requiere un consentimiento informado vigente para guardar borradores o enviar ensayos.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        
+        consigna_id = request.data.get('consigna') or request.data.get('consigna_id')
+        if not consigna_id:
+            return Response({"detail": "consigna_id es obligatorio."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            consigna = Consigna.objects.get(pk=consigna_id)
+        except Consigna.DoesNotExist:
+            return Response({"detail": "Consigna no encontrada."}, status=status.HTTP_404_NOT_FOUND)
+
+        texto = request.data.get('texto', '')
+        tipo_test = request.data.get('tipo_test', 'PRACTICA')
+        tiempo_redaccion = request.data.get('tiempo_redaccion_segundos')
+        intentos_pegado = request.data.get('intentos_pegado')
+        
+        palabras = len(texto.strip().split()) if texto.strip() else 0
+        ahora = timezone.now()
+
+        borrador = Ensayo.objects.filter(
+            estudiante=user,
+            consigna=consigna,
+            estado='BORRADOR'
+        ).first()
+
+        if borrador:
+            borrador.texto = texto
+            borrador.total_palabras = palabras
+            borrador.tipo_test = tipo_test
+            borrador.ultimo_guardado_borrador = ahora
+            if tiempo_redaccion is not None:
+                try:
+                    borrador.tiempo_redaccion_segundos = int(tiempo_redaccion)
+                except (ValueError, TypeError):
+                    pass
+            if intentos_pegado is not None:
+                try:
+                    borrador.intentos_pegado = int(intentos_pegado)
+                except (ValueError, TypeError):
+                    pass
+            borrador.save()
         else:
-            serializer.save(
+            borrador = Ensayo(
                 estudiante=user,
-                fuente=fuente,
-                tipo_test=tipo_test
+                consigna=consigna,
+                texto=texto,
+                total_palabras=palabras,
+                fuente='TEXTO_DIRECTO',
+                tipo_test=tipo_test,
+                estado='BORRADOR',
+                ultimo_guardado_borrador=ahora
             )
+            if tiempo_redaccion is not None:
+                try:
+                    borrador.tiempo_redaccion_segundos = int(tiempo_redaccion)
+                except (ValueError, TypeError):
+                    pass
+            if intentos_pegado is not None:
+                try:
+                    borrador.intentos_pegado = int(intentos_pegado)
+                except (ValueError, TypeError):
+                    pass
+            borrador.save()
+
+        return Response({
+            "id": str(borrador.id),
+            "estado": "BORRADOR",
+            "ultimo_guardado_borrador": borrador.ultimo_guardado_borrador.isoformat() if borrador.ultimo_guardado_borrador else None,
+            "total_palabras": borrador.total_palabras,
+            "mensaje": "Borrador guardado silenciosamente"
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'], url_path='obtener-borrador')
+    def obtener_borrador(self, request):
+        """
+        Recupera el borrador en progreso de una consigna para el estudiante actual.
+        """
+        user = request.user
+        if not user.is_authenticated:
+            return Response({"detail": "Autenticación requerida."}, status=status.HTTP_401_UNAUTHORIZED)
+        if getattr(user, 'debe_cambiar_password', False) or not tiene_consentimiento_vigente(user):
+            return Response({"existe": False}, status=status.HTTP_200_OK)
+            
+        consigna_id = request.query_params.get('consigna_id')
+        if not consigna_id:
+            return Response({"detail": "consigna_id es requerido."}, status=status.HTTP_400_BAD_REQUEST)
+            
+        borrador = Ensayo.objects.filter(
+            estudiante=user,
+            consigna_id=consigna_id,
+            estado='BORRADOR'
+        ).first()
+
+        if not borrador:
+            return Response({"existe": False}, status=status.HTTP_200_OK)
+
+        return Response({
+            "existe": True,
+            "id": str(borrador.id),
+            "texto": borrador.texto,
+            "total_palabras": borrador.total_palabras,
+            "ultimo_guardado_borrador": borrador.ultimo_guardado_borrador.isoformat() if borrador.ultimo_guardado_borrador else None,
+            "tiempo_redaccion_segundos": borrador.tiempo_redaccion_segundos or 0,
+            "intentos_pegado": borrador.intentos_pegado or 0
+        }, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['post'], url_path='extraer-pdf')
     def extraer_pdf(self, request):
@@ -482,6 +791,22 @@ class EnsayoViewSet(viewsets.ModelViewSet):
         Endpoint auxiliar para carga y previsualización de texto desde un documento PDF.
         Permite al estudiante verificar el texto extraído y su calidad antes de someterlo formalmente.
         """
+        if request.user.is_authenticated and getattr(request.user, 'debe_cambiar_password', False):
+            return Response(
+                {
+                    "detail": "Debe cambiar su contraseña temporal antes de subir documentos o redactar ensayos.",
+                    "debe_cambiar_password": True,
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not tiene_consentimiento_vigente(request.user):
+            return Response(
+                {
+                    "consentimiento": "Se requiere un consentimiento informado vigente para extraer o enviar ensayos al sistema.",
+                    "detail": "Se requiere un consentimiento informado vigente para extraer o enviar ensayos al sistema.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         serializer = ExtraerPDFSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -515,6 +840,134 @@ class EnsayoViewSet(viewsets.ModelViewSet):
         ensayos = Ensayo.objects.filter(estudiante=request.user).order_by("-fecha_entrega")
         serializer = self.get_serializer(ensayos, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get', 'post'], url_path='consentimiento')
+    def consentimiento(self, request):
+        """
+        GET: Devuelve el estado actual del consentimiento informado del estudiante
+             junto con el texto único editable de `consentimiento_texto.py`.
+        POST:
+          - accion='aceptar' (o aceptado=True): Registra aceptación con `fecha_firma=timezone.now()` y `fecha_retiro=None`.
+          - accion='retirar' (o retirar=True / aceptado=False): Registra retiro con `aceptado=False` y `fecha_retiro=timezone.now()`.
+        """
+        from django.utils import timezone
+
+        user = request.user
+        if not user or not user.is_authenticated:
+            return Response({"detail": "Autenticación requerida."}, status=status.HTTP_401_UNAUTHORIZED)
+
+        doc = obtener_documento_consentimiento()
+
+        if request.method == 'GET':
+            registro = ConsentimientoInformado.objects.filter(estudiante=user).first()
+            vigente = bool(registro and registro.aceptado and registro.fecha_retiro is None)
+            return Response(
+                {
+                    "consentimiento_vigente": vigente,
+                    "aceptado": bool(registro.aceptado) if registro else False,
+                    "version_documento": registro.version_documento if registro else VERSION_DOCUMENTO_CONSENTIMIENTO,
+                    "fecha_firma": registro.fecha_firma.isoformat() if (registro and registro.fecha_firma) else None,
+                    "fecha_retiro": registro.fecha_retiro.isoformat() if (registro and registro.fecha_retiro) else None,
+                    "documento": doc,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        # POST: Aceptar o retirar el consentimiento informado
+        accion = str(request.data.get("accion") or "").strip().lower()
+        retirar_flag = request.data.get("retirar") is True or accion == "retirar" or request.data.get("aceptado") is False
+        aceptar_flag = request.data.get("aceptado") is True or accion == "aceptar"
+
+        ahora = timezone.now()
+
+        if retirar_flag:
+            registro, _ = ConsentimientoInformado.objects.get_or_create(
+                estudiante=user,
+                defaults={
+                    "aceptado": False,
+                    "version_documento": VERSION_DOCUMENTO_CONSENTIMIENTO,
+                    "fecha_firma": None,
+                    "fecha_retiro": ahora,
+                },
+            )
+            registro.aceptado = False
+            registro.fecha_retiro = ahora
+            registro.save()
+            return Response(
+                {
+                    "consentimiento_vigente": False,
+                    "aceptado": False,
+                    "version_documento": registro.version_documento,
+                    "fecha_firma": registro.fecha_firma.isoformat() if registro.fecha_firma else None,
+                    "fecha_retiro": registro.fecha_retiro.isoformat() if registro.fecha_retiro else None,
+                    "detail": "Consentimiento informado retirado correctamente. El envío y guardado de ensayos ha sido deshabilitado.",
+                    "documento": doc,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        if aceptar_flag:
+            registro, _ = ConsentimientoInformado.objects.update_or_create(
+                estudiante=user,
+                defaults={
+                    "aceptado": True,
+                    "version_documento": VERSION_DOCUMENTO_CONSENTIMIENTO,
+                    "fecha_firma": ahora,
+                    "fecha_retiro": None,
+                },
+            )
+            return Response(
+                {
+                    "consentimiento_vigente": True,
+                    "aceptado": True,
+                    "version_documento": registro.version_documento,
+                    "fecha_firma": registro.fecha_firma.isoformat() if registro.fecha_firma else None,
+                    "fecha_retiro": None,
+                    "detail": "Consentimiento informado aceptado y registrado exitosamente.",
+                    "documento": doc,
+                },
+                status=status.HTTP_200_OK,
+            )
+
+        return Response(
+            {"detail": "Debe indicar accion='aceptar' (aceptado=True) o accion='retirar' (aceptado=False)."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    @action(detail=False, methods=['get'], url_path='estado-cola')
+    def estado_cola(self, request):
+        """
+        Devuelve el estado en tiempo real de la cola asíncrona y del worker de evaluación (Actividad 19).
+        Permite a la aplicación web conocer la latencia estimada y salud del worker.
+        """
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import WorkerHeartbeat
+
+        total_en_cola = Ensayo.objects.filter(estado='EN_COLA').count()
+        total_procesando = Ensayo.objects.filter(estado='PROCESANDO').count()
+        
+        # Verificar latido del worker en los últimos 60 segundos
+        heartbeat = WorkerHeartbeat.objects.filter(id=1).first()
+        worker_activo = False
+        ultimo_latido_iso = None
+        if heartbeat and heartbeat.ultimo_latido:
+            ultimo_latido_iso = heartbeat.ultimo_latido.isoformat()
+            if timezone.now() - heartbeat.ultimo_latido <= timedelta(seconds=60):
+                worker_activo = (heartbeat.estado == "ACTIVO")
+
+        # Tiempo estimado: ~40s por ensayo en cola
+        tiempo_estimado_s = (total_en_cola + total_procesando) * 40
+
+        return Response({
+            "total_en_cola": total_en_cola,
+            "total_procesando": total_procesando,
+            "worker_activo": worker_activo,
+            "ultimo_latido": ultimo_latido_iso,
+            "version_worker": heartbeat.version_worker if heartbeat else "v3_laptop",
+            "tiempo_estimado_segundos": tiempo_estimado_s,
+            "mensaje": "Worker operativo" if worker_activo else "Worker en espera o sin latido reciente"
+        }, status=status.HTTP_200_OK)
 
 
 

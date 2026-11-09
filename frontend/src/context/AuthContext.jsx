@@ -20,6 +20,7 @@ export function AuthProvider({ children }) {
             id: decoded.user_id,
             nombre: decoded.nombre || "Usuario",
             rol: decoded.rol,
+            debe_cambiar_password: Boolean(decoded.debe_cambiar_password),
           });
         } else {
           logoutService();
@@ -41,9 +42,34 @@ export function AuthProvider({ children }) {
       id: decoded.user_id,
       nombre: decoded.nombre || username,
       rol: decoded.rol,
+      debe_cambiar_password: Boolean(
+        data.debe_cambiar_password !== undefined
+          ? data.debe_cambiar_password
+          : decoded.debe_cambiar_password
+      ),
     };
     setUser(userData);
     return decoded.rol;
+  }
+
+  function actualizarTokens(access, refresh) {
+    if (access) {
+      localStorage.setItem("access", access);
+    }
+    if (refresh) {
+      localStorage.setItem("refresh", refresh);
+    }
+    try {
+      const decoded = jwtDecode(access || localStorage.getItem("access"));
+      setUser({
+        id: decoded.user_id,
+        nombre: decoded.nombre || "Usuario",
+        rol: decoded.rol,
+        debe_cambiar_password: Boolean(decoded.debe_cambiar_password),
+      });
+    } catch {
+      setUser((prev) => (prev ? { ...prev, debe_cambiar_password: false } : prev));
+    }
   }
 
   function logout() {
@@ -52,7 +78,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, logout, actualizarTokens, loading }}>
       {!loading && children}
     </AuthContext.Provider>
   );

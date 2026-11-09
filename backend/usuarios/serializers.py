@@ -37,20 +37,30 @@ class LoginSerializer(serializers.Serializer):
         if not user and '@' in login_input:
             user = Usuario.objects.filter(email__iexact=login_input).first()
 
-        # 3. Buscar por prefijo de correo
+        # 3. Buscar por código anónimo / institucional del estudiante (ej. EST-001)
+        if not user:
+            from ensayos.models import CodigoAnonimoEstudiante
+            cod_obj = CodigoAnonimoEstudiante.objects.filter(codigo__iexact=login_input).select_related('estudiante').first()
+            if cod_obj and cod_obj.estudiante:
+                user = cod_obj.estudiante
+
+        # 4. Buscar por prefijo de correo
         if not user:
             user = Usuario.objects.filter(email__istartswith=f"{login_input}@").first()
 
-        # 4. Buscar por username institucional generado (ej. eva154)
+        # 5. Buscar por username institucional generado (ej. eva154)
         if not user:
             for u in Usuario.objects.all():
                 if normalizar_username(u.nombre, u.ci) == login_input.lower():
                     user = u
                     break
 
-        # 5. Buscar por coincidencia en nombre
+        # 6. Buscar por coincidencia en nombre o apellido (para cuentas por código)
         if not user:
-            user = Usuario.objects.filter(nombre__iexact=login_input).first()
+            user = (
+                Usuario.objects.filter(apellido__iexact=login_input).first()
+                or Usuario.objects.filter(nombre__iexact=login_input).first()
+            )
 
         if user and user.check_password(password):
             if not user.is_active:
@@ -60,9 +70,10 @@ class LoginSerializer(serializers.Serializer):
             return {
                 'refresh': str(refresh),
                 'access': str(refresh.access_token),
+                'debe_cambiar_password': user.debe_cambiar_password,
             }
 
-        raise exceptions.AuthenticationFailed('Usuario, C.I. o contraseña incorrectos.')
+        raise exceptions.AuthenticationFailed('Usuario, código o contraseña incorrectos.')
 
     @classmethod
     def get_token(cls, user):
@@ -72,4 +83,5 @@ class LoginSerializer(serializers.Serializer):
         token["nombre"] = user.get_full_name()
         token["email"] = user.email
         token["ci"] = user.ci
+        token["debe_cambiar_password"] = user.debe_cambiar_password
         return token

@@ -6,8 +6,8 @@ export const LanguageContext = createContext();
 export const translations = {
   es: {
     // Header & Brand
-    brand_title: "CETI • Ensayos",
-    institution_name: "Centro de Enseñanza y Traducción de Idiomas • CETI",
+    brand_title: "EssayCoach • Ensayos",
+    institution_name: "EssayCoach • Sistema de Evaluación de Ensayos B2 | CETI - Univalle",
     brand_sub: "Nivel MCER B2",
     docente_active: "Docente Activo",
     student_active: "Estudiante B2",
@@ -218,11 +218,49 @@ export const translations = {
     admin_sidebar_cursos_desc: "Regulares y acelerados",
     admin_sidebar_asignaciones: "Asignación Académica",
     admin_sidebar_asignaciones_desc: "Docentes y sus cursos",
+
+    // Login & Recuperación
+    login_brand_title: "EssayCoach",
+    login_brand_badge: "B2 MCER",
+    login_brand_system: "Sistema de Evaluación de Ensayos B2",
+    login_brand_subtitle: "Autenticación institucional para Docentes y Estudiantes",
+    login_user_label: "Usuario, C.I. o Correo Registrado",
+    login_user_placeholder: "ej. estudiante@correo.com o C.I.",
+    login_password_label: "Contraseña",
+    login_password_placeholder: "••••••••",
+    login_forgot_password: "¿Olvidaste tu contraseña?",
+    login_btn_submit: "Ingresar a la Plataforma",
+    login_btn_loading: "Verificando credenciales...",
+    login_invalid_credentials: "Credenciales incorrectas. Verifique su usuario/C.I. y contraseña.",
+    login_institution_footer: "Centro de Enseñanza y Traducción de Idiomas • CETI | Universidad Privada del Valle",
+
+    recover_title: "Recuperación Segura de Contraseña",
+    recover_step1_subtitle: "Te enviaremos un código de seguridad de 6 dígitos a tu correo registrado",
+    recover_step2_subtitle: "Ingresa el código temporal recibido en tu correo registrado ({email})",
+    recover_identificador_label: "Correo Registrado, C.I. o Usuario",
+    recover_identificador_placeholder: "ej. tu_correo@gmail.com o C.I.",
+    recover_identificador_hint: "Ingresa el correo electrónico que tu docente registró en el sistema.",
+    recover_btn_send_code: "Enviar Código a mi Correo",
+    recover_btn_sending: "Enviando código...",
+    recover_back_to_login: "Volver al Inicio de Sesión",
+    recover_otp_label: "Código de Seguridad (6 dígitos)",
+    recover_otp_hint: "Revisa tu bandeja de entrada o carpeta de spam.",
+    recover_new_pwd_label: "Nueva Contraseña",
+    recover_new_pwd_placeholder: "Mínimo 6 caracteres",
+    recover_confirm_pwd_label: "Confirmar Nueva Contraseña",
+    recover_confirm_pwd_placeholder: "Repite la nueva contraseña",
+    recover_btn_verify_save: "Verificar Código y Guardar Contraseña",
+    recover_btn_verifying: "Verificando...",
+    recover_btn_resend: "🔄 Reenviar código",
+    recover_btn_change_id: "← Cambiar correo o identificador",
+    recover_error_empty_otp: "Por favor, ingresa el código de 6 dígitos enviado a tu correo.",
+    recover_error_mismatch: "Las contraseñas no coinciden.",
+    recover_error_min_length: "La contraseña debe tener al menos 6 caracteres.",
   },
   en: {
     // Header & Brand
-    brand_title: "CETI • Essays",
-    institution_name: "Language Teaching and Translation Center • CETI",
+    brand_title: "EssayCoach • Essays",
+    institution_name: "EssayCoach • B2 Essay Evaluation System | CETI - Univalle",
     brand_sub: "CEFR Level B2",
     docente_active: "Active Teacher",
     student_active: "B2 Student",
@@ -433,6 +471,44 @@ export const translations = {
     admin_sidebar_cursos_desc: "Regular & accelerated",
     admin_sidebar_asignaciones: "Academic Assignment",
     admin_sidebar_asignaciones_desc: "Teachers and their courses",
+
+    // Login & Password Recovery
+    login_brand_title: "EssayCoach",
+    login_brand_badge: "B2 CEFR",
+    login_brand_system: "B2 Essay Evaluation System",
+    login_brand_subtitle: "Institutional Authentication for Teachers and Students",
+    login_user_label: "Registered Email, Student ID or Username",
+    login_user_placeholder: "e.g. student@email.com or Student ID",
+    login_password_label: "Password",
+    login_password_placeholder: "••••••••",
+    login_forgot_password: "Forgot your password?",
+    login_btn_submit: "Sign In to Platform",
+    login_btn_loading: "Authenticating credentials...",
+    login_invalid_credentials: "Incorrect credentials. Please verify your email/ID and password.",
+    login_institution_footer: "Center for Language Teaching and Translation • CETI | Universidad Privada del Valle",
+
+    recover_title: "Secure Password Recovery",
+    recover_step1_subtitle: "We will send a 6-digit security code to your registered email address",
+    recover_step2_subtitle: "Enter the verification code sent to your registered email ({email})",
+    recover_identificador_label: "Registered Email, Student ID or Username",
+    recover_identificador_placeholder: "e.g. your_email@gmail.com or Student ID",
+    recover_identificador_hint: "Enter the email address registered for you by your instructor.",
+    recover_btn_send_code: "Send Code to My Email",
+    recover_btn_sending: "Sending code...",
+    recover_back_to_login: "Back to Sign In",
+    recover_otp_label: "Security Verification Code (6 digits)",
+    recover_otp_hint: "Check your email inbox or spam folder.",
+    recover_new_pwd_label: "New Password",
+    recover_new_pwd_placeholder: "Minimum 6 characters",
+    recover_confirm_pwd_label: "Confirm New Password",
+    recover_confirm_pwd_placeholder: "Re-enter new password",
+    recover_btn_verify_save: "Verify Code & Save Password",
+    recover_btn_verifying: "Verifying...",
+    recover_btn_resend: "🔄 Resend code",
+    recover_btn_change_id: "← Change email or ID",
+    recover_error_empty_otp: "Please enter the 6-digit code sent to your email.",
+    recover_error_mismatch: "Passwords do not match.",
+    recover_error_min_length: "The password must be at least 6 characters long.",
   }
 };
 
@@ -440,10 +516,13 @@ const frontendCache = {};
 
 export function LanguageProvider({ children }) {
   const [lang, setLang] = useState(() => {
-    return localStorage.getItem("ceti_idioma") || "es";
+    const saved = localStorage.getItem("essaycoach_lang");
+    if (saved === "es" || saved === "en") return saved;
+    return "en"; // Default is English for the whole system!
   });
 
   useEffect(() => {
+    localStorage.setItem("essaycoach_lang", lang);
     localStorage.setItem("ceti_idioma", lang);
     document.documentElement.lang = lang;
   }, [lang]);
@@ -453,34 +532,14 @@ export function LanguageProvider({ children }) {
   }
 
   function t(key) {
-    return translations[lang]?.[key] || translations["es"]?.[key] || key;
+    return translations[lang]?.[key] || translations["en"]?.[key] || translations["es"]?.[key] || key;
   }
 
   /**
-   * Traduce cualquier texto dinámico en vivo usando el backend con DeepL API.
-   * Cuenta con almacenamiento en memoria para respuesta instantánea.
+   * Desacoplado: el sistema opera 100% en inglés directamente sin traductores externos.
    */
-  async function traducirConDeepL(texto, targetLang = null) {
-    if (!texto || !texto.trim()) return texto;
-    const target = (targetLang || (lang === "es" ? "EN" : "ES")).toUpperCase();
-    const cacheKey = `${texto.trim()}::${target}`;
-    
-    if (frontendCache[cacheKey]) {
-      return frontendCache[cacheKey];
-    }
-
-    try {
-      const res = await api.post("traduccion/", {
-        texto: texto.trim(),
-        target_lang: target
-      });
-      const traducido = res.data?.texto_traducido || texto;
-      frontendCache[cacheKey] = traducido;
-      return traducido;
-    } catch (err) {
-      console.warn("Fallo en servicio de traducción DeepL:", err);
-      return texto;
-    }
+  async function traducirConDeepL(texto) {
+    return texto;
   }
 
   return (

@@ -6,6 +6,7 @@ mediante LanguageTool para ensayos en inglés nivel B2 (MCER).
 """
 
 import os
+import re
 import shutil
 import time
 import requests
@@ -60,6 +61,95 @@ CATEGORIAS_GRAMATICALES = {
     "TYPOGRAPHY",              # Signos tipográficos y espaciado gramatical
 }
 
+# ──────────────────────────────────────────────────────────────────────────────
+# Configuración v2 ampliada (2026-10-15) [OBSOLETA]: Reglas excluidas del cálculo de IE
+# ──────────────────────────────────────────────────────────────────────────────
+REGLAS_EXCLUIDAS_V2_AMPLIADA = {
+    "CONSECUTIVE_SPACES",
+    "SENTENCE_WHITESPACE",
+    "WHITESPACE_RULE",
+    "COMMA_PARENTHESIS_WHITESPACE",
+    "SERIAL_COMMA_ON",
+    "TOO_LONG_SENTENCE",
+}
+
+
+def es_regla_excluida_v2_ampliada(regla_id: str) -> bool:
+    """
+    [OBSOLETA] Determina si una regla se excluye en v2 ampliada.
+    """
+    if not regla_id:
+        return False
+    r = str(regla_id).strip()
+    if r in REGLAS_EXCLUIDAS_V2_AMPLIADA:
+        return True
+    if "COMMA" in r:
+        return True
+    if r.startswith("EN_REPEATEDWORDS"):
+        return True
+    return False
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Configuración v3 FINAL (2026-10-16):
+# Exclusión categórica (TYPOGRAPHY, STYLE, REDUNDANCY, REPETITIONS_STYLE),
+# exclusión de reglas de comas, oraciones largas, repetición de palabras,
+# punto final de párrafo (PUNCTUATION_PARAGRAPH_END), y validación ortográfica
+# bilingüe (doble diccionario en-US y en-GB: solo cuenta como error léxico si
+# ambos diccionarios lo marcan; variantes británicas válidas pasan a consejos).
+# ──────────────────────────────────────────────────────────────────────────────
+CATEGORIAS_EXCLUIDAS_V3 = {
+    "TYPOGRAPHY",
+    "STYLE",
+    "REDUNDANCY",
+    "REPETITIONS_STYLE",
+}
+
+REGLAS_EXCLUIDAS_V3 = {
+    "CONSECUTIVE_SPACES",
+    "SENTENCE_WHITESPACE",
+    "WHITESPACE_RULE",
+    "COMMA_PARENTHESIS_WHITESPACE",
+    "SERIAL_COMMA_ON",
+    "TOO_LONG_SENTENCE",
+    "PUNCTUATION_PARAGRAPH_END",
+}
+
+
+def es_regla_excluida_v3(regla_id: str, categoria_id: str) -> bool:
+    """
+    Determina si una regla de LanguageTool debe excluirse del cómputo del IE en v3 FINAL.
+    Incluye exclusión por categoría, reglas de comas, oraciones largas, espacios y repeticiones.
+    """
+    if not regla_id:
+        return False
+    cat = (categoria_id or "").upper().strip()
+    if cat in CATEGORIAS_EXCLUIDAS_V3:
+        return True
+    r = str(regla_id).strip()
+    if r in REGLAS_EXCLUIDAS_V3:
+        return True
+    if "COMMA" in r:
+        return True
+    if r.startswith("EN_REPEATEDWORDS"):
+        return True
+    return False
+
+
+
+def normalizar_espacios_texto(texto: str) -> str:
+    """
+    Colapsa secuencias de espacios horizontales o tabulaciones a un solo espacio (' '),
+    preservando intactos los saltos de línea y la delimitación de párrafos ('\n\n').
+    """
+    if not texto:
+        return ""
+    lineas = texto.splitlines()
+    lineas_norm = [re.sub(r'[ \t]+', ' ', l).strip() for l in lineas]
+    texto_norm = "\n".join(lineas_norm)
+    return re.sub(r'\n{3,}', '\n\n', texto_norm).strip()
+
+
 
 def _clasificar_categoria(categoria_id: str) -> str:
     """
@@ -109,145 +199,208 @@ def _asegurar_java_en_path() -> None:
                     return
 
 
-def _crear_instancia_tool() -> language_tool_python.LanguageTool:
+def _crear_instancia_tool(idioma: str = "en-US") -> language_tool_python.LanguageTool:
     """
-    Crea e inicializa la instancia local de LanguageTool('en-US')
+    Crea e inicializa una instancia local de LanguageTool para el dialecto especificado
     en modo estricto ('picky' / 'level=picky') configurando el timeout de 20 segundos.
     """
     _asegurar_java_en_path()
-
-    # Establecer timeout global de la clase
     language_tool_python.LanguageTool._TIMEOUT = TIMEOUT_SEGUNDOS
-
-    # Servidor local automático de LanguageTool
-    tool = language_tool_python.LanguageTool("en-US")
-    # Activar el nivel estricto 'picky' (envía level='picky' al motor de LanguageTool)
+    tool = language_tool_python.LanguageTool(idioma)
     tool.picky = True
     tool._TIMEOUT = TIMEOUT_SEGUNDOS
     return tool
 
 
-_TOOL_INSTANCE = None
+_TOOL_US_INSTANCE = None
+_TOOL_GB_INSTANCE = None
+
+
+def _obtener_tool_us() -> language_tool_python.LanguageTool:
+    """Retorna la instancia singleton de LanguageTool('en-US')."""
+    global _TOOL_US_INSTANCE
+    if _TOOL_US_INSTANCE is None:
+        _TOOL_US_INSTANCE = _crear_instancia_tool("en-US")
+    return _TOOL_US_INSTANCE
+
+
+def _obtener_tool_gb() -> language_tool_python.LanguageTool:
+    """Retorna la instancia singleton de LanguageTool('en-GB')."""
+    global _TOOL_GB_INSTANCE
+    if _TOOL_GB_INSTANCE is None:
+        _TOOL_GB_INSTANCE = _crear_instancia_tool("en-GB")
+    return _TOOL_GB_INSTANCE
 
 
 def _obtener_tool() -> language_tool_python.LanguageTool:
-    """
-    Retorna la instancia singleton de LanguageTool para reutilizar el servidor
-    local de Java entre llamadas sucesivas y evitar la sobrecarga de arranque.
-    """
-    global _TOOL_INSTANCE
-    if _TOOL_INSTANCE is None:
-        _TOOL_INSTANCE = _crear_instancia_tool()
-    return _TOOL_INSTANCE
+    """Compatibilidad: retorna la herramienta por defecto en-US."""
+    return _obtener_tool_us()
 
 
-def detectar_errores(texto_ensayo: str) -> dict:
-    """
-    Analiza un texto en inglés y detecta errores gramaticales y léxicos usando LanguageTool.
-
-    Args:
-        texto_ensayo: Texto del ensayo a evaluar.
-
-    Returns:
-        dict con:
-            - total_errores (int): Cantidad total de errores detectados.
-            - errores_gramaticales (int): Conteo de errores gramaticales/sintácticos.
-            - errores_lexicos (int): Conteo de errores ortográficos/léxicos/vocabulario.
-            - detalle (list[dict]): Lista de incidencias con regla, mensaje, posición, etc.
-
-    Raises:
-        GrammarServiceError: Si ocurre un error de conexión, timeout o rate limit tras el reintento.
-    """
-    global _TOOL_INSTANCE
-    if not texto_ensayo or not isinstance(texto_ensayo, str) or not texto_ensayo.strip():
-        return {
-            "total_errores": 0,
-            "errores_gramaticales": 0,
-            "errores_lexicos": 0,
-            "detalle": [],
-        }
-
-    texto = texto_ensayo.strip()
-    matches = None
+def _ejecutar_check_con_reintento(tool: language_tool_python.LanguageTool, texto: str, idioma: str = "en-US"):
+    """Ejecuta check() sobre la herramienta con lógica de reintento y captura de errores."""
     ultimo_error = None
-
     for intento in range(2):
         try:
-            tool = _obtener_tool()
-            matches = tool.check(texto)
-            break
+            return tool.check(texto)
         except Exception as err:
-            _TOOL_INSTANCE = None
             ultimo_error = err
             if _es_error_rate_limit(err):
                 if intento == 0:
                     time.sleep(REINTENTO_ESPERA_SEGUNDOS)
                     continue
                 raise GrammarServiceError(
-                    "Límite de peticiones de la API pública de LanguageTool alcanzado (Rate Limit 429). "
-                    "Espere unos minutos antes de reintentar o utilice un servidor local de LanguageTool."
+                    f"Límite de peticiones de LanguageTool ({idioma}) alcanzado (Rate Limit 429)."
                 ) from err
-
             if isinstance(err, (requests.exceptions.Timeout, requests.exceptions.ReadTimeout)):
                 raise GrammarServiceError(
-                    f"Tiempo de espera agotado ({TIMEOUT_SEGUNDOS}s) al consultar la API de LanguageTool."
+                    f"Tiempo de espera agotado ({TIMEOUT_SEGUNDOS}s) en LanguageTool ({idioma})."
                 ) from err
-
             msg_lower = str(err).lower()
             if isinstance(err, JavaError) or "java" in msg_lower:
                 raise GrammarServiceError(
-                    "El servidor local de LanguageTool requiere Java (JRE o JDK versión 8 o superior). "
-                    "Por favor instala Java en tu sistema o añade 'java' al PATH."
+                    "El servidor local de LanguageTool requiere Java (versión 8 o superior)."
                 ) from err
-
             if isinstance(err, (requests.exceptions.ConnectionError, LanguageToolError, ServerError)):
                 raise GrammarServiceError(
-                    f"Error de conexión con el servicio de LanguageTool: {err}"
+                    f"Error de conexión con el servicio de LanguageTool ({idioma}): {err}"
                 ) from err
-
-            # Otros errores imprevistos
             if intento == 0:
                 time.sleep(1)
                 continue
-            raise GrammarServiceError(f"Error al analizar el ensayo con LanguageTool: {err}") from err
+            raise GrammarServiceError(f"Error al analizar con LanguageTool ({idioma}): {err}") from err
+    raise GrammarServiceError(f"Fallo en LanguageTool ({idioma}): {ultimo_error}")
 
-    if matches is None:
-        raise GrammarServiceError(
-            f"No fue posible completar el análisis gramatical tras el reintento. Error: {ultimo_error}"
-        )
+
+def detectar_errores(texto_ensayo: str, version: str = "v3") -> dict:
+    """
+    Analiza un texto en inglés y detecta errores gramaticales y léxicos usando LanguageTool.
+    Por defecto opera bajo la versión 'v3' (FINAL: normalización de espacios, exclusión categórica,
+    exclusión de comas/estilo y doble diccionario en-US/en-GB para ortografía).
+
+    Args:
+        texto_ensayo: Texto del ensayo a evaluar.
+        version: 'v3' (por defecto, FINAL), 'v2_ampliada' (obsoleta), o 'v1' (obsoleta).
+
+    Returns:
+        dict con:
+            - total_errores (int): Conteo que impacta el IE (excluye consejos).
+            - errores_gramaticales (int): Conteo de errores gramaticales reales.
+            - errores_lexicos (int): Conteo de errores léxicos reales.
+            - detalle (list[dict]): Lista de todas las incidencias (con flag 'es_consejo').
+            - consejos_estilo (list[dict]): Incidencias excluidas del IE pero útiles pedagógicamente.
+            - total_consejos_estilo (int): Cantidad de sugerencias de estilo/formato.
+            - version_conteo (str): Versión utilizada.
+
+    Raises:
+        GrammarServiceError: Si ocurre un error de conexión, timeout o rate limit tras el reintento.
+    """
+    if not texto_ensayo or not isinstance(texto_ensayo, str) or not texto_ensayo.strip():
+        return {
+            "total_errores": 0,
+            "errores_gramaticales": 0,
+            "errores_lexicos": 0,
+            "detalle": [],
+            "consejos_estilo": [],
+            "total_consejos_estilo": 0,
+            "version_conteo": version,
+        }
+
+    # Preprocesamiento de texto en v2 ampliada y v3
+    if version in ("v3", "v2_ampliada"):
+        texto = normalizar_espacios_texto(texto_ensayo)
+    else:
+        texto = texto_ensayo.strip()
+
+    tool_us = _obtener_tool_us()
+    matches_us = _ejecutar_check_con_reintento(tool_us, texto, "en-US")
+
+    spans_morfologik_gb = set()
+    if version == "v3":
+        tool_gb = _obtener_tool_gb()
+        matches_gb = _ejecutar_check_con_reintento(tool_gb, texto, "en-GB")
+        for m in matches_gb:
+            r_id = getattr(m, "ruleId", getattr(m, "rule_id", ""))
+            if "MORFOLOGIK" in r_id:
+                off = getattr(m, "offset", 0)
+                lng = getattr(m, "errorLength", getattr(m, "error_length", 0))
+                spans_morfologik_gb.add((off, lng))
 
     # Clasificación y armado del detalle
     errores_gramaticales = 0
     errores_lexicos = 0
     detalle = []
+    consejos_estilo = []
 
-    for m in matches:
+    for m in matches_us:
         cat_id = getattr(m, "category", "") or ""
         tipo = _clasificar_categoria(cat_id)
-
-        if tipo == "lexico":
-            errores_lexicos += 1
-        else:
-            errores_gramaticales += 1
-
         regla_id = getattr(m, "ruleId", getattr(m, "rule_id", ""))
+        offset = getattr(m, "offset", 0)
         longitud = getattr(m, "errorLength", getattr(m, "error_length", 0))
         reemplazos = getattr(m, "replacements", []) or []
 
-        detalle.append({
+        es_consejo = False
+        if version == "v3":
+            if es_regla_excluida_v3(regla_id, cat_id):
+                es_consejo = True
+            elif "MORFOLOGIK" in regla_id:
+                # Regla ortográfica: si NO está en en-GB, es una variante británica legítima
+                if (offset, longitud) not in spans_morfologik_gb:
+                    es_consejo = True
+        elif version == "v2_ampliada":
+            if es_regla_excluida_v2_ampliada(regla_id):
+                es_consejo = True
+
+        item_incidencia = {
             "tipo": tipo,
             "regla": regla_id,
             "categoria": cat_id,
-            "mensaje": getattr(m, "message", ""),
+            "mensaje": getattr(m, "mensaje", getattr(m, "message", "")),
             "contexto": getattr(m, "context", ""),
-            "offset": getattr(m, "offset", 0),
+            "offset": offset,
             "longitud": longitud,
             "sugerencias": reemplazos[:3],
-        })
+            "es_consejo": es_consejo,
+            "excluido_ie": es_consejo,
+        }
+
+        detalle.append(item_incidencia)
+
+        if es_consejo:
+            consejos_estilo.append(item_incidencia)
+        else:
+            if tipo == "lexico":
+                errores_lexicos += 1
+            else:
+                errores_gramaticales += 1
 
     return {
-        "total_errores": len(detalle),
+        "total_errores": errores_gramaticales + errores_lexicos,
         "errores_gramaticales": errores_gramaticales,
         "errores_lexicos": errores_lexicos,
         "detalle": detalle,
+        "consejos_estilo": consejos_estilo,
+        "total_consejos_estilo": len(consejos_estilo),
+        "version_conteo": version,
     }
+
+
+def detectar_errores_v2_ampliada_obsoleta(texto_ensayo: str) -> dict:
+    """
+    [OBSOLETA / DEPRECATED]
+    Versión 2 ampliada del detector de errores (un solo diccionario en-US con reglas excluidas).
+    Conservada para auditoría y comparación histórica.
+    """
+    return detectar_errores(texto_ensayo, version="v2_ampliada")
+
+
+def detectar_errores_v1_obsoleta(texto_ensayo: str) -> dict:
+    """
+    [OBSOLETA / DEPRECATED]
+    Versión 1 del detector de errores sin preprocesamiento ni reglas excluidas.
+    Conservada para auditoría y compatibilidad retrospectiva.
+    """
+    return detectar_errores(texto_ensayo, version="v1")
+
+

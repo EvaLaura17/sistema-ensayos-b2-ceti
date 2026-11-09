@@ -6,6 +6,7 @@ import LoginPage from "./pages/LoginPage";
 import DocentePage from "./pages/DocentePage";
 import EstudiantePage from "./pages/EstudiantePage";
 import AdminPage from "./pages/AdminPage";
+import EvaluacionDetallePage from "./pages/EvaluacionDetallePage";
 
 function ProtectedRoute({ children, allowedRol }) {
   const { user } = useContext(AuthContext);
@@ -52,6 +53,22 @@ export default function App() {
             element={
               <ProtectedRoute allowedRol="ESTUDIANTE">
                 <EstudiantePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/evaluacion/:id"
+            element={
+              <ProtectedRoute>
+                <EvaluacionDetallePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/evaluacion"
+            element={
+              <ProtectedRoute>
+                <EvaluacionDetallePage />
               </ProtectedRoute>
             }
           />

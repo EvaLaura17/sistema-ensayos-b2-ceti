@@ -118,36 +118,88 @@ class EnsayoSerializer(serializers.ModelSerializer):
             "paralelo_id",
             "paralelo_nombre",
             "total_palabras",
+            "estado",
+            "intentos_evaluacion",
+            "error_evaluacion",
+            "fecha_inicio_procesamiento",
             "fecha_entrega",
             "evaluacion",
         ]
 
     def validate(self, attrs):
+        user = self.context.get("request").user if self.context.get("request") else None
         consigna = attrs.get('consigna')
         archivo_pdf = attrs.get('archivo_pdf')
+        fuente = attrs.get('fuente', 'TEXTO_DIRECTO')
         texto = attrs.get('texto', '')
+        tipo_test = attrs.get('tipo_test', 'PRACTICA')
 
-        # Caso 1: Se sube un archivo PDF
-        if archivo_pdf:
-            # Extraer texto validando tipo, tamaño, encriptación y texto seleccionable
-            texto_extraido = extraer_texto_pdf(archivo_pdf)
-            attrs['texto'] = texto_extraido
-            attrs['fuente'] = 'PDF'
-        elif not texto or not texto.strip():
-            # Si no hay PDF ni texto ingresado
+        # 1. Seguridad: No se permite enviar a nombre de otro estudiante
+        raw_estudiante = self.initial_data.get('estudiante')
+        if raw_estudiante and user and user.is_authenticated:
+            if str(raw_estudiante) != str(user.id):
+                raise serializers.ValidationError({
+                    "estudiante": "No está permitido enviar ensayos a nombre de otro estudiante."
+                })
+
+        # 1b. Cambio obligatorio de contraseña temporal antes de enviar ensayos
+        if user and user.is_authenticated and getattr(user, 'debe_cambiar_password', False):
             raise serializers.ValidationError({
-                "texto": "Debe ingresar el texto del ensayo o adjuntar un archivo PDF con texto seleccionable."
+                "password_temporal": "Debe cambiar su contraseña temporal obligatoriamente antes de enviar ensayos al sistema."
+            })
+
+        # 2. Consentimiento Informado Vigente obligatorio para entregar ensayos
+        if user and user.is_authenticated and getattr(user, 'rol', None) and user.rol.nombre == 'ESTUDIANTE':
+            from .models import ConsentimientoInformado
+            consentimiento_vigente = ConsentimientoInformado.objects.filter(
+                estudiante=user,
+                aceptado=True,
+                fecha_retiro__isnull=True
+            ).exists()
+            if not consentimiento_vigente:
+                raise serializers.ValidationError({
+                    "consentimiento": "Se requiere un consentimiento informado vigente para enviar ensayos al sistema."
+                })
+
+        # 3. Procesamiento y soporte de archivo PDF o texto directo
+        if archivo_pdf:
+            validar_archivo_pdf(archivo_pdf)
+            if not texto or not texto.strip():
+                texto = extraer_texto_pdf(archivo_pdf)
+                attrs['texto'] = texto
+            attrs['fuente'] = 'PDF'
+        elif fuente == 'PDF':
+            raise serializers.ValidationError({
+                "fuente": "La fuente PDF requiere adjuntar un archivo PDF válido o se encuentra desactivada para esta fase del piloto."
             })
         else:
-            attrs['fuente'] = attrs.get('fuente', 'TEXTO_DIRECTO')
+            if not texto or not texto.strip():
+                raise serializers.ValidationError({
+                    "texto": "Debe ingresar el texto del ensayo o subir un documento PDF."
+                })
+            attrs['fuente'] = 'TEXTO_DIRECTO'
+
+        # 4. Validación de tipo_test: Un POST_TEST exige obligatoriamente un PRE_TEST previo con estado EVALUADO
+        if tipo_test == 'POST_TEST' and user and user.is_authenticated:
+            tiene_pretest_evaluado = Ensayo.objects.filter(
+                estudiante=user,
+                tipo_test='PRE_TEST',
+                estado='EVALUADO'
+            ).exists()
+            if not tiene_pretest_evaluado:
+                raise serializers.ValidationError({
+                    "tipo_test": "No puedes enviar el Post-Test sin haber completado y evaluado previamente tu Pre-Test."
+                })
 
         # Control de calidad y verificación de longitud
         calidad = validar_calidad_ensayo(attrs['texto'], consigna=consigna)
         attrs['total_palabras'] = calidad['total_palabras']
         
-        # Estado inicial garantizado
-        if not attrs.get('estado'):
-            attrs['estado'] = 'ENVIADO'
+        # 3. El servidor asigna EN_COLA de manera garantizada (inmutable desde el cliente)
+        attrs['estado'] = 'EN_COLA'
+        attrs['intentos_evaluacion'] = 0
+        attrs['fecha_inicio_procesamiento'] = None
+        attrs['error_evaluacion'] = None
 
         return attrs
 
@@ -172,6 +224,18 @@ class EnsayoSerializer(serializers.ModelSerializer):
     def get_evaluacion(self, obj):
         if hasattr(obj, 'evaluacion') and obj.evaluacion:
             ev = obj.evaluacion
+            mcer_raw = ev.interpretacion_mcer
+            if isinstance(mcer_raw, dict):
+                mcer_val = mcer_raw.get("nivel_cercano") or mcer_raw.get("nivel") or "B2"
+            elif isinstance(mcer_raw, str) and ("nivel_cercano" in mcer_raw or "{" in mcer_raw):
+                import re
+                m = re.search(r"['\"]nivel_cercano['\"]\s*:\s*['\"]([^'\"]+)['\"]", mcer_raw)
+                if not m:
+                    m = re.search(r"['\"]nivel['\"]\s*:\s*['\"]([^'\"]+)['\"]", mcer_raw)
+                mcer_val = m.group(1) if m else "B2"
+            else:
+                mcer_val = str(mcer_raw or "B2")
+
             return {
                 "id": str(ev.id),
                 "indice_error": float(ev.indice_error),
@@ -180,6 +244,16 @@ class EnsayoSerializer(serializers.ModelSerializer):
                 "errores_gramaticales": ev.errores_gramaticales,
                 "errores_lexicos": ev.errores_lexicos,
                 "retroalimentacion_general": ev.retroalimentacion_general,
+                "student_feedback": ev.student_feedback,
+                "interpretacion_mcer": mcer_val,
+                "detalle_errores": ev.detalle_errores,
+                "tiempo_evaluacion_segundos": ev.tiempo_evaluacion_segundos,
+                "total_palabras": ev.total_palabras,
+                "e_g": float(ev.e_g) if ev.e_g is not None else 0.0,
+                "e_l": float(ev.e_l) if ev.e_l is not None else 0.0,
+                "e_ch": float(ev.e_ch) if ev.e_ch is not None else 0.0,
+                "e_co": float(ev.e_co) if ev.e_co is not None else 0.0,
+                "respuesta_llm_cruda": ev.respuesta_llm_cruda,
                 "fecha_evaluacion": ev.fecha_evaluacion.isoformat() if ev.fecha_evaluacion else None
             }
         return None

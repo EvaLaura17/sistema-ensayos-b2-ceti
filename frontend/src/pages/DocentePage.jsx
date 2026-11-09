@@ -3,6 +3,7 @@ import { AuthContext } from "../context/AuthContext";
 import { LanguageContext } from "../context/LanguageContext";
 import Sidebar from "../components/Sidebar";
 import LanguageToggle from "../components/LanguageToggle";
+import DashboardDocenteAnalitico from "../components/DashboardDocenteAnalitico";
 import api from "../services/api";
 import { 
   FileText, 
@@ -310,11 +311,8 @@ export default function DocentePage() {
 
   function handleCopiarCredenciales(est) {
     if (!est) return;
-    const claveInfo = (est.es_nuevo_usuario === false || !est.temp_password)
-      ? "Conserva su contraseña habitual registrada"
-      : est.temp_password;
-    const texto = `CETI • Acceso Plataforma Ensayos B2\nUsuario: ${est.username}\nC.I.: ${est.ci}\nCorreo: ${est.email}\nContraseña: ${claveInfo}\nAcceso: http://localhost:5173/login`;
-    navigator.clipboard.writeText(texto);
+    const passwordSolo = est.temp_password || "";
+    navigator.clipboard.writeText(passwordSolo);
     setCopiadoPassword(true);
     setTimeout(() => setCopiadoPassword(false), 3000);
   }
@@ -439,50 +437,9 @@ export default function DocentePage() {
         <main className="page-body">
           {/* ===================== TAB 1: DASHBOARD ===================== */}
           {activeTab === "dashboard" && (
-            <div>
-              <div className="kpi-grid">
-                <div className="kpi-card">
-                  <div className="kpi-icon-wrapper" style={{ background: "var(--vino-subtle)", color: "var(--vino-primary)" }}>
-                    <FileText size={24} />
-                  </div>
-                  <div className="kpi-content">
-                    <span className="kpi-title">{t("kpi_active_consignas")}</span>
-                    <span className="kpi-value">{consignas.length}</span>
-                  </div>
-                </div>
-
-                <div className="kpi-card">
-                  <div className="kpi-icon-wrapper" style={{ background: "#EFF6FF", color: "#2563EB" }}>
-                    <Layers size={24} />
-                  </div>
-                  <div className="kpi-content">
-                    <span className="kpi-title">{t("kpi_paralelos")}</span>
-                    <span className="kpi-value">{grupos.length}</span>
-                  </div>
-                </div>
-
-                <div className="kpi-card">
-                  <div className="kpi-icon-wrapper" style={{ background: "#F0FDF4", color: "#16A34A" }}>
-                    <Users size={24} />
-                  </div>
-                  <div className="kpi-content">
-                    <span className="kpi-title">{t("kpi_total_students")}</span>
-                    <span className="kpi-value">
-                      {grupos.reduce((acc, g) => acc + (g.total_estudiantes || 0), 0)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="kpi-card">
-                  <div className="kpi-icon-wrapper" style={{ background: "#FAF5FF", color: "#7E22CE" }}>
-                    <FolderCheck size={24} />
-                  </div>
-                  <div className="kpi-content">
-                    <span className="kpi-title">{t("kpi_essays_delivered")}</span>
-                    <span className="kpi-value">{ensayos.length}</span>
-                  </div>
-                </div>
-              </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
+              {/* Dashboard Analítico Grupal (Actividad 20 - Mockup CETI B2) */}
+              <DashboardDocenteAnalitico grupos={grupos} onSelectParalelo={setSelectedGrupoId} />
 
               {/* Banner de Acciones Rápidas */}
               <div
@@ -1158,7 +1115,7 @@ export default function DocentePage() {
                                     }}
                                   >
                                     <Copy size={15} />
-                                    <span>{copiadoPassword ? "¡Copiado!" : "Copiar Credenciales"}</span>
+                                    <span>{copiadoPassword ? "¡Contraseña Copiada!" : "Copiar Contraseña"}</span>
                                   </button>
                                 </div>
                               )}

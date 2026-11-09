@@ -1,0 +1,23 @@
+{
+  "version_manifiesto": "v3.1",
+  "fecha_aprobacion": "2026-10-30",
+  "nota": "feedback_service.py v3.1: umbral de palabras CETI, no afecta el IE",
+  "politica_actualizacion": "REGLA DE CONGELAMIENTO: Este manifiesto garantiza la integridad del pipeline de evaluación validado (v3/v3.1). NUNCA debe actualizarse automáticamente; solo se actualiza por decisión explícita tras prueba formal de no regresión.",
+  "archivos": {
+    "prompts.py": "dd8759ed7666730fbf5ee3ad5bdc18bc41f5e065b723c0b17c35d21eac3a637a",
+    "llm_service.py": "695d2c40a412ecd6c6fb0fec50995a30db1d2a4d1f78b714b2663d55a40270ca",
+    "grammar_service.py": "ed1cd94d31849862784594ad3d987df22dc4218727c5f83f62920b391c9ef61b",
+    "coherence_cohesion_service.py": "23d9d1f0d115a3ed77812ded0fc663bdf9db2d8d1e1bcb30110d4d4c4b4b8d7e",
+    "indice_error_service.py": "470f1f827996cc61b4b929841a3e7caf8a1ce5ce9e38008404a3446c5fa7e812",
+    "feedback_service.py": "daad2ff2a56c7b73729a01c9d3a963cc8a10b9854aaa7b93c0b14a3867d97c93"
+  },
+  "notas_archivos": {
+    "prompts.py": "Conservado en v3.1 (0 diferencias en bandas sobre salida_real_llm_3_ensayos.json; los campos feedback, justificacion_coherencia y justificacion_cohesion se muestran al estudiante en ResultadoEvaluacionView.jsx).",
+    "llm_service.py": "Idéntico a sistema_validado_v3/evaluaciones/llm_service.py.",
+    "grammar_service.py": "Revertido exactamente a sistema_validado_v3/evaluaciones/grammar_service.py (0 diferencias en los 155 ensayos validados).",
+    "coherence_cohesion_service.py": "Idéntico a sistema_validado_v3/evaluaciones/coherence_cohesion_service.py.",
+    "indice_error_service.py": "Idéntico a sistema_validado_v3/evaluaciones/indice_error_service.py.",
+    "feedback_service.py": "feedback_service.py v3.1: umbral de palabras CETI, no afecta el IE"
+  }
+}
+

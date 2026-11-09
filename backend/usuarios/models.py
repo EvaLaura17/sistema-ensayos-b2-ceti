@@ -1,5 +1,7 @@
 import uuid
+import secrets
 from django.db import models
+from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
 
 class Rol(models.Model):
@@ -75,7 +77,6 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
 
     USERNAME_FIELD = 'email'
     REQUIRED_FIELDS = ['nombre', 'apellido']
-
     class Meta:
         db_table = 'usuarios'
         managed = False
@@ -93,6 +94,24 @@ class Usuario(AbstractBaseUser, PermissionsMixin):
     @property
     def is_superuser(self):
         return bool(self.rol and self.rol.nombre == 'ADMINISTRADOR')
+
+    @property
+    def debe_cambiar_password(self):
+        """
+        Indica si el usuario tiene una contraseña temporal pendiente de cambio obligatorio.
+        Se codifica mediante el prefijo 'TMP_' en la sal PBKDF2 de password_hash, sin
+        requerir columnas adicionales en la tabla usuarios.
+        """
+        return bool(self.password and "$TMP_" in self.password)
+
+    def set_temporary_password(self, raw_password):
+        """
+        Hashea una contraseña temporal con PBKDF2-SHA256 usando una sal aleatoria
+        de alta entropía (>= 28 chars) con prefijo 'TMP_', marcando la cuenta para
+        cambio obligatorio en el primer ingreso sin que check_password() la regenere.
+        """
+        salt = f"TMP_{secrets.token_hex(12)}"
+        self.password = make_password(raw_password, salt=salt)
 
     def get_full_name(self):
         return f"{self.nombre} {self.apellido}".strip()

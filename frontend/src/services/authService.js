@@ -1,6 +1,7 @@
 import axios from "axios";
+import { API_BASE_URL } from "./api";
 
-const API_URL = "http://127.0.0.1:8000/api/auth/";
+const API_URL = `${API_BASE_URL.replace(/\/?$/, "/")}auth/`;
 
 export async function login(username, password) {
   const res = await axios.post(API_URL + "login/", { username, password });

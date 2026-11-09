@@ -131,34 +131,38 @@ class AdminDocentesAPIView(views.APIView):
         email_enviado = False
         try:
             if es_nuevo_docente or password:
-                asunto = "CETI • Bienvenida al Sistema de Ensayos (Cuenta Docente)"
+                asunto = "EssayCoach • Welcome to the Platform (Teacher Account)"
                 cuerpo = (
-                    f"Estimado/a {docente.get_full_name()},\n\n"
-                    f"Se ha habilitado su cuenta de DOCENTE en el Sistema de Evaluación de Ensayos CETI - Univalle.\n\n"
-                    f"Sus credenciales de ingreso son:\n"
+                    f"Dear {docente.get_full_name()},\n\n"
+                    f"Your TEACHER account has been activated on \"EssayCoach, Sistema de Evaluación de ensayos B2\" (CETI - Univalle).\n\n"
+                    f"Your login credentials are:\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"• Usuario / Correo: {docente.email}\n"
-                    f"• C.I.: {docente.ci or 'No registrado'}\n"
-                    f"• Contraseña Temporal: {password_generada}\n"
+                    f"• Email / Username: {docente.email}\n"
+                    f"• ID (C.I.): {docente.ci or 'Not registered'}\n"
+                    f"• Temporary Password: {password_generada}\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                    f"Puede ingresar a la plataforma y cambiar su contraseña desde su perfil en cualquier momento.\n\n"
-                    f"Atentamente,\n"
-                    f"Administración CETI - Centro de Enseñanza y Traducción de Idiomas"
+                    f"You may log in to the platform and update your password from your profile settings at any time.\n\n"
+                    f"Best regards,\n"
+                    f"EssayCoach Academic Administration\n"
+                    f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                    f"Universidad Privada del Valle"
                 )
             else:
-                asunto = "CETI • Habilitación de Rol Docente en Plataforma"
+                asunto = "EssayCoach • Teacher Role Activated"
                 cuerpo = (
-                    f"Estimado/a {docente.get_full_name()},\n\n"
-                    f"Se ha asignado el rol de DOCENTE a su cuenta en el Sistema de Evaluación de Ensayos CETI - Univalle.\n\n"
-                    f"Sus datos de acceso a la plataforma son:\n"
+                    f"Dear {docente.get_full_name()},\n\n"
+                    f"The TEACHER role has been assigned to your account on \"EssayCoach, Sistema de Evaluación de ensayos B2\" (CETI - Univalle).\n\n"
+                    f"Your access details:\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"• Usuario / Correo: {docente.email}\n"
-                    f"• C.I.: {docente.ci or 'No registrado'}\n"
-                    f"• Contraseña: Su contraseña actual habitual (se conserva su clave existente)\n"
+                    f"• Email: {docente.email}\n"
+                    f"• ID (C.I.): {docente.ci or 'Not registered'}\n"
+                    f"• Password: Your current active password\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                    f"Si no recuerda su contraseña, puede restablecerla desde la pantalla de inicio de sesión con su correo o C.I.\n\n"
-                    f"Atentamente,\n"
-                    f"Administración CETI - Centro de Enseñanza y Traducción de Idiomas"
+                    f"If you do not remember your password, you can reset it anytime from the login screen using your email.\n\n"
+                    f"Best regards,\n"
+                    f"EssayCoach Academic Administration\n"
+                    f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                    f"Universidad Privada del Valle"
                 )
 
             sender_email = getattr(settings, "EMAIL_HOST_USER", None) or getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
@@ -283,14 +287,16 @@ class AdminDocenteResetPasswordAPIView(views.APIView):
         docente.save()
 
         try:
-            asunto = "CETI • Restablecimiento de Contraseña (Docente)"
+            asunto = "EssayCoach • Password Reset (Teacher Account)"
             cuerpo = (
-                f"Estimado/a {docente.get_full_name()},\n\n"
-                f"El administrador del sistema ha restablecido su contraseña de acceso CETI.\n\n"
-                f"Nueva contraseña temporal: {nueva_password}\n\n"
-                f"Por favor ingrese al sistema para actualizar su clave.\n\n"
-                f"Atentamente,\n"
-                f"Administración CETI"
+                f"Dear {docente.get_full_name()},\n\n"
+                f"The platform administrator has reset your password on \"EssayCoach, Sistema de Evaluación de ensayos B2\".\n\n"
+                f"Your new temporary password is: {nueva_password}\n\n"
+                f"Please log in and update your password in your profile settings.\n\n"
+                f"Best regards,\n"
+                f"EssayCoach Academic Administration\n"
+                f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                f"Universidad Privada del Valle"
             )
             sender_email = getattr(settings, "EMAIL_HOST_USER", None) or getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
             send_mail(asunto, cuerpo, sender_email, [docente.email], fail_silently=True)

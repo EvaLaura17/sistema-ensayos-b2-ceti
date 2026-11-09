@@ -149,6 +149,8 @@ activemq-data/
 
 # Environments
 .env
+.env.*
+!.env.example
 .envrc
 .venv
 env/
@@ -225,9 +227,22 @@ dist-ssr/
 *.local
 .eslintcache
 
-# Datasets y datos locales
+# Datasets, respaldos y archivos locales
 backend/data/
+backend/media/
 data/
 *.csv
+*.dump
+*.dump.enc
+*.bak
+scratch_*.py
+backend/scratch_*.py
+evidencias_*/
+backend/muestras_json_*.json
+backend/salida_real_*.json
+backend/tres_ensayos_*.json
+backend/resultados_prueba_*.json
+
+
 
 

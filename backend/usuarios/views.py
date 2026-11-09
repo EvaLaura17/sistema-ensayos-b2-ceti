@@ -94,24 +94,39 @@ class SolicitarRecuperacionPasswordView(views.APIView):
         identificador = request.data.get("identificador", "").strip()
         if not identificador:
             return response.Response(
-                {"detail": "Debe ingresar su C.I., usuario o correo electrónico."},
+                {"detail": "Please enter your registered email address, student ID or username."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Buscar usuario por C.I., email o prefijo
-        user = None
-        if identificador.isdigit():
+        # 1. Buscar usuario por email registrado exacto (sin distinción de mayúsculas)
+        user = Usuario.objects.filter(email__iexact=identificador).first()
+
+        # 2. Si no se encontró y es numérico, buscar por C.I.
+        if not user and identificador.isdigit():
             user = Usuario.objects.filter(ci=int(identificador)).first()
-        if not user and "@" in identificador:
-            user = Usuario.objects.filter(email__iexact=identificador).first()
+
+        # 3. Buscar por prefijo de correo institucional
         if not user:
             user = Usuario.objects.filter(email__istartswith=f"{identificador}@").first()
 
-        # Respuesta genérica por seguridad si no existe
+        # 4. Buscar por username generado (ej. maria123)
+        if not user:
+            from .serializers import normalizar_username
+            for u in Usuario.objects.all():
+                if normalizar_username(u.nombre, u.ci) == identificador.lower():
+                    user = u
+                    break
+
         if not user:
             return response.Response(
-                {"detail": "Si el usuario o C.I. existe en el sistema, se ha enviado un código de verificación a su correo."},
-                status=status.HTTP_200_OK
+                {"detail": f"No account found with '{identificador}'. Please verify the exact email address registered by your teacher."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if not user.email or "@" not in user.email:
+            return response.Response(
+                {"detail": "The registered account does not have a valid email configured. Please contact your instructor."},
+                status=status.HTTP_400_BAD_REQUEST
             )
 
         # Generar código OTP criptográfico de 6 dígitos
@@ -120,24 +135,28 @@ class SolicitarRecuperacionPasswordView(views.APIView):
         # Guardar en cache con vigencia de 15 minutos (900 segundos)
         cache_key = f"pwd_reset_otp_{user.id}"
         cache.set(cache_key, codigo_otp, timeout=900)
+        cache.set(f"pwd_reset_otp_email_{user.email.lower()}", codigo_otp, timeout=900)
 
-        # Asunto y cuerpo formal
-        asunto = "CETI • Código de Recuperación de Contraseña"
+        # Asunto y cuerpo formal en inglés con EssayCoach
+        asunto = "EssayCoach • Password Recovery Verification Code"
         mensaje = (
-            f"Estimado/a {user.get_full_name()},\n\n"
-            f"Has solicitado restablecer tu contraseña en el Sistema de Evaluación de Ensayos CETI.\n\n"
-            f"Tu código de seguridad temporal es:\n"
+            f"Dear {user.get_full_name()},\n\n"
+            f"You have requested to reset your password for \"EssayCoach, Sistema de Evaluación de ensayos B2\" (CETI - Univalle).\n\n"
+            f"Your 6-digit security verification code is:\n"
             f"👉 {codigo_otp} 👈\n\n"
-            f"Usuario de acceso: {user.email.split('@')[0]}\n"
-            f"C.I.: {user.ci or 'Registrado'}\n\n"
-            f"Este código tiene una vigencia de 15 minutos.\n"
-            f"Si no solicitaste este cambio, puedes ignorar este correo de forma segura.\n\n"
-            f"Atentamente,\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"📧 Registered Email: {user.email}\n"
+            f"👤 Student / User ID: {user.ci or user.email.split('@')[0]}\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            f"This code will expire in 15 minutes.\n"
+            f"If you did not request this password reset, you can safely ignore this email.\n\n"
+            f"Best regards,\n"
+            f"EssayCoach Academic Team\n"
             f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
             f"Universidad Privada del Valle"
         )
 
-        sender_email = getattr(settings, "EMAIL_HOST_USER", None) or getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
+        sender_email = f"EssayCoach • CETI <{settings.EMAIL_HOST_USER}>" if getattr(settings, "EMAIL_HOST_USER", None) else getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
 
         try:
             send_mail(
@@ -147,17 +166,18 @@ class SolicitarRecuperacionPasswordView(views.APIView):
                 recipient_list=[user.email],
                 fail_silently=False
             )
-            print(f"[CETI Correo Enviado] Código {codigo_otp} enviado exitosamente a {user.email}")
+            print(f"[EssayCoach Correo Recuperación Enviado] Código {codigo_otp} enviado a {user.email}")
         except Exception as e:
-            print(f"[Error Envío Correo CETI]: {e}")
+            print(f"[Error Envío Correo EssayCoach Recuperación]: {e}")
 
-        # Ocultar parte del correo para la confirmación en pantalla
+        # Ocultar parte del correo para confirmación visual segura
         partes = user.email.split("@")
         email_oculto = f"{partes[0][:3]}***@{partes[1]}" if len(partes) == 2 else user.email
 
         return response.Response({
-            "detail": f"Código enviado exitosamente a {email_oculto}.",
+            "detail": f"Verification code successfully sent to your registered email: {email_oculto}",
             "user_id": str(user.id),
+            "email": user.email,
             "email_oculto": email_oculto
         }, status=status.HTTP_200_OK)
 
@@ -167,54 +187,64 @@ class RestablecerPasswordView(views.APIView):
 
     def post(self, request):
         user_id = request.data.get("user_id", "").strip()
+        email_input = request.data.get("email", "").strip()
         codigo_ingresado = request.data.get("codigo", "").strip()
         nueva_password = request.data.get("nueva_password", "").strip()
 
-        if not user_id or not codigo_ingresado or not nueva_password:
+        if not codigo_ingresado or not nueva_password:
             return response.Response(
-                {"detail": "Todos los campos son obligatorios (Código de verificación y Nueva Contraseña)."},
+                {"detail": "All fields are required (Verification Code and New Password)."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         if len(nueva_password) < 6:
             return response.Response(
-                {"detail": "La nueva contraseña debe tener al menos 6 caracteres."},
+                {"detail": "The new password must be at least 6 characters long."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        try:
-            user = Usuario.objects.get(pk=user_id)
-        except Usuario.DoesNotExist:
+        user = None
+        if user_id:
+            try:
+                user = Usuario.objects.get(pk=user_id)
+            except Usuario.DoesNotExist:
+                user = None
+
+        if not user and email_input:
+            user = Usuario.objects.filter(email__iexact=email_input).first()
+
+        if not user:
             return response.Response(
-                {"detail": "Usuario no encontrado o solicitud inválida."},
+                {"detail": "User not found or recovery session expired. Please request a new code."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         # Validar el código OTP en cache
         cache_key = f"pwd_reset_otp_{user.id}"
-        codigo_guardado = cache.get(cache_key)
+        codigo_guardado = cache.get(cache_key) or cache.get(f"pwd_reset_otp_email_{user.email.lower()}")
 
         if not codigo_guardado:
             return response.Response(
-                {"detail": "El código de verificación ha expirado o no es válido. Solicite uno nuevo."},
+                {"detail": "The verification code has expired or is invalid. Please request a new one."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         if codigo_guardado != codigo_ingresado:
             return response.Response(
-                {"detail": "El código de verificación ingresado es incorrecto. Revise su bandeja de entrada."},
+                {"detail": "The verification code is incorrect. Please check your email inbox."},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Encriptar y actualizar en Supabase
+        # Encriptar y actualizar contraseña
         user.set_password(nueva_password)
         user.save()
 
         # Eliminar el código tras su uso
         cache.delete(cache_key)
+        cache.delete(f"pwd_reset_otp_email_{user.email.lower()}")
 
         return response.Response(
-            {"detail": "¡Contraseña actualizada exitosamente! Ya puedes iniciar sesión con tu nueva clave."},
+            {"detail": "Password successfully updated! You can now log in with your new password."},
             status=status.HTTP_200_OK
         )
 
@@ -261,11 +291,26 @@ class CambiarPasswordView(views.APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
+        # No permitir reutilizar la misma contraseña temporal o actual
+        if user.check_password(nueva_password):
+            return response.Response(
+                {"detail": "La nueva contraseña debe ser diferente a la contraseña temporal o actual."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         user.set_password(nueva_password)
         user.save()
 
+        # Emitir nuevo par de tokens JWT con debe_cambiar_password=False
+        refresh = LoginSerializer.get_token(user)
+
         return response.Response(
-            {"detail": "¡Contraseña actualizada exitosamente! Recuerda utilizar tu nueva clave en tu próximo ingreso."},
+            {
+                "detail": "¡Contraseña actualizada exitosamente! Recuerda utilizar tu nueva clave en tu próximo ingreso.",
+                "debe_cambiar_password": False,
+                "access": str(refresh.access_token),
+                "refresh": str(refresh),
+            },
             status=status.HTTP_200_OK
         )
 
