@@ -197,16 +197,21 @@ CORS_ALLOW_CREDENTIALS = env_bool('CORS_ALLOW_CREDENTIALS', True)
 if CORS_ALLOW_ALL_ORIGINS and not DEBUG:
     raise ImproperlyConfigured('CORS_ALLOW_ALL_ORIGINS=True no está permitido con DEBUG=False.')
 
-# Configuración de Envío de Correos Electrónicos
+# Configuración de Envío de Correos Electrónicos (SMTP local + Puente HTTPS para Render)
+GMAIL_WEBHOOK_URL = os.getenv('GMAIL_WEBHOOK_URL', '').strip()
+GMAIL_WEBHOOK_SECRET = os.getenv('GMAIL_WEBHOOK_SECRET', '').strip()
 EMAIL_BACKEND = os.getenv(
     'EMAIL_BACKEND',
-    'django.core.mail.backends.smtp.EmailBackend' if os.getenv('EMAIL_HOST_USER') else 'django.core.mail.backends.console.EmailBackend'
+    'config.email_backend.HybridEmailBackend'
+    if (os.getenv('EMAIL_HOST_USER') or os.getenv('GMAIL_WEBHOOK_URL'))
+    else 'django.core.mail.backends.console.EmailBackend'
 )
 EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
 EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
 EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 't')
 EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT', 10))
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'EssayCoach • CETI <soporte@ceti.edu>')
 
 # DeepL API Translation Integration
