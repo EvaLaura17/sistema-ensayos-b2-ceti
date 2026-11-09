@@ -62,8 +62,9 @@ export default function EstudiantePage() {
   const [extrayendoPDF, setExtrayendoPDF] = useState(false);
   const metodoEntrega = archivoPDF ? "PDF" : "TEXTO";
 
-  // State: Modal ver detalle de ensayo en historial
+  // State: Modal ver detalle de ensayo en historial y selector de versión por prompt
   const [ensayoDetalleModal, setEnsayoDetalleModal] = useState(null);
+  const [versionSeleccionadaPorPrompt, setVersionSeleccionadaPorPrompt] = useState({});
 
   // State: Modal Cambiar Contraseña
   const [mostrarCambiarPassword, setMostrarCambiarPassword] = useState(Boolean(user?.debe_cambiar_password));
@@ -1574,91 +1575,357 @@ export default function EstudiantePage() {
                   </button>
                 </div>
               ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                  {misEnsayos.map((ensayo) => (
-                    <div
-                      key={ensayo.id}
-                      style={{
-                        background: "#FFFFFF",
-                        border: "1px solid var(--border-light)",
-                        borderLeft: "4px solid var(--vino-primary)",
-                        borderRadius: "0.75rem",
-                        padding: "1.25rem 1.4rem",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: "1rem",
-                        flexWrap: "wrap",
-                        boxShadow: "0 1px 3px rgba(0,0,0,0.04)"
-                      }}
-                    >
-                      <div style={{ flex: 1, minWidth: "260px" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.35rem" }}>
-                          <span
-                            className="badge"
-                            style={{
-                              margin: 0,
-                              padding: "0.15rem 0.5rem",
-                              fontSize: "0.72rem",
-                              background: ensayo.fuente === "PDF" ? "#EFF6FF" : "var(--vino-subtle)",
-                              color: ensayo.fuente === "PDF" ? "#1D4ED8" : "var(--vino-primary)",
-                              border: `1px solid ${ensayo.fuente === "PDF" ? "#BFDBFE" : "#FBCFE8"}`
-                            }}
-                          >
-                            {ensayo.fuente === "PDF" ? `📄 ${t("pdf_badge")}` : `✍️ ${t("direct_text_badge")}`}
-                          </span>
-                          <span style={{ fontSize: "0.75rem", color: "#64748B", fontWeight: "600" }}>
-                            • {ensayo.tipo_test || "PRACTICA"}
-                          </span>
-                          <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginLeft: "auto" }}>
-                            📅 {new Date(ensayo.fecha_entrega).toLocaleDateString()} {new Date(ensayo.fecha_entrega).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                          </span>
-                        </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: "1.75rem" }}>
+                  {(() => {
+                    // Agrupar ensayos por Prompt (consigna) manteniendo el orden de aparición más reciente
+                    const mapaPrompts = new Map();
+                    for (const ens of misEnsayos) {
+                      const key = String(ens.consigna || ens.consigna_titulo || "sin-consigna");
+                      if (!mapaPrompts.has(key)) {
+                        mapaPrompts.set(key, {
+                          key,
+                          titulo: ens.consigna_titulo || "Tema de Ensayo",
+                          paralelo_nombre: ens.paralelo_nombre || "",
+                          ensayos: [],
+                        });
+                      }
+                      mapaPrompts.get(key).ensayos.push(ens);
+                    }
 
-                        <h4 style={{ fontSize: "1.05rem", fontWeight: "700", color: "var(--text-main)", marginBottom: "0.35rem" }}>
-                          {ensayo.consigna_titulo || "Tema de Ensayo"}
-                        </h4>
+                    const gruposPrompts = Array.from(mapaPrompts.values()).map((grupo) => {
+                      // Ordenar cronológicamente (antiguo -> reciente) para numerar Versión 1, Versión 2, ..., Versión N
+                      const cronologico = [...grupo.ensayos].sort(
+                        (a, b) => new Date(a.fecha_entrega) - new Date(b.fecha_entrega)
+                      );
+                      const conVersion = cronologico.map((item, idx) => ({
+                        ...item,
+                        numeroVersion: idx + 1,
+                        esUltimaVersion: idx === cronologico.length - 1,
+                      }));
+                      // Mostrar las pestañas desde la más reciente (Versión N) hacia la Versión 1
+                      const versionesDesc = [...conVersion].reverse();
+                      return {
+                        ...grupo,
+                        versiones: versionesDesc,
+                      };
+                    });
 
-                        <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                          <span>📏 <strong>{ensayo.total_palabras}</strong> {t("words_label")}</span>
-                          {ensayo.paralelo_nombre && <span>👥 {ensayo.paralelo_nombre}</span>}
-                        </p>
-                      </div>
+                    return gruposPrompts.map((grupo) => {
+                      const seleccionadaId =
+                        versionSeleccionadaPorPrompt[grupo.key] || grupo.versiones[0]?.id;
+                      const ensayoActivo =
+                        grupo.versiones.find((v) => v.id === seleccionadaId) || grupo.versiones[0];
+                      const ev = ensayoActivo?.evaluacion;
 
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                        {ensayo.evaluacion ? (
-                          <span style={{ background: "#F0FDF4", border: "1px solid #BBF7D0", color: "#15803D", padding: "0.35rem 0.75rem", borderRadius: "0.5rem", fontSize: "0.8rem", fontWeight: "700" }}>
-                            ✓ {t("history_status_evaluated")} (IE: {ensayo.evaluacion.indice_error})
-                          </span>
-                        ) : (
-                          <span style={{ background: "#FEF3C7", border: "1px solid #FDE68A", color: "#D97706", padding: "0.35rem 0.75rem", borderRadius: "0.5rem", fontSize: "0.8rem", fontWeight: "700" }}>
-                            ⏳ {t("history_status_delivered")}
-                          </span>
-                        )}
-
-                        <button
-                          onClick={() => setEnsayoDetalleModal(ensayo)}
+                      return (
+                        <div
+                          key={grupo.key}
                           style={{
-                            background: "#F8FAFC",
-                            border: "1.5px solid #CBD5E1",
-                            color: "var(--navy-accent)",
-                            padding: "0.5rem 0.9rem",
-                            borderRadius: "0.55rem",
-                            fontSize: "0.82rem",
-                            fontWeight: "700",
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "0.35rem",
-                            transition: "all 0.15s ease"
+                            background: "#FFFFFF",
+                            border: "1.5px solid var(--border-light)",
+                            borderLeft: "5px solid var(--vino-primary)",
+                            borderRadius: "0.95rem",
+                            padding: "1.4rem 1.5rem",
+                            boxShadow: "0 4px 14px rgba(15, 23, 42, 0.04)",
                           }}
                         >
-                          <Eye size={15} />
-                          <span>{t("history_view_detail")}</span>
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                          {/* Cabecera del Prompt */}
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "flex-start",
+                              flexWrap: "wrap",
+                              gap: "0.75rem",
+                              marginBottom: "1rem",
+                              paddingBottom: "0.9rem",
+                              borderBottom: "1px solid #F1F5F9",
+                            }}
+                          >
+                            <div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.35rem" }}>
+                                <span
+                                  style={{
+                                    background: "var(--vino-subtle)",
+                                    color: "var(--vino-primary)",
+                                    fontWeight: "800",
+                                    fontSize: "0.73rem",
+                                    padding: "0.2rem 0.65rem",
+                                    borderRadius: "999px",
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.03em",
+                                  }}
+                                >
+                                  Prompt / Topic
+                                </span>
+                                {grupo.paralelo_nombre && (
+                                  <span style={{ fontSize: "0.8rem", color: "#64748B", fontWeight: "700" }}>
+                                    👥 {grupo.paralelo_nombre}
+                                  </span>
+                                )}
+                              </div>
+                              <h4 style={{ fontSize: "1.18rem", fontWeight: "800", color: "var(--text-main)", margin: 0 }}>
+                                {grupo.titulo}
+                              </h4>
+                            </div>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                              <span
+                                style={{
+                                  background: "#F8FAFC",
+                                  border: "1px solid #CBD5E1",
+                                  color: "#334155",
+                                  fontWeight: "800",
+                                  fontSize: "0.8rem",
+                                  padding: "0.35rem 0.75rem",
+                                  borderRadius: "0.55rem",
+                                }}
+                              >
+                                <Layers size={14} style={{ display: "inline", marginRight: "0.35rem", verticalAlign: "-2px" }} />
+                                {grupo.versiones.length} {grupo.versiones.length === 1 ? "Versión / Intento" : "Versiones / Intentos"}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Selector de Versiones (Pills) */}
+                          <div style={{ marginBottom: "1.1rem" }}>
+                            <div style={{ fontSize: "0.76rem", fontWeight: "800", color: "#64748B", textTransform: "uppercase", marginBottom: "0.45rem", letterSpacing: "0.04em" }}>
+                              Selecciona una versión (intento) para ver su nota individual:
+                            </div>
+                            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
+                              {grupo.versiones.map((ver) => {
+                                const activa = ver.id === ensayoActivo.id;
+                                const ieTexto = ver.evaluacion ? `IE: ${ver.evaluacion.indice_error}` : "⏳ En cola";
+                                return (
+                                  <button
+                                    key={ver.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setVersionSeleccionadaPorPrompt((prev) => ({
+                                        ...prev,
+                                        [grupo.key]: ver.id,
+                                      }))
+                                    }
+                                    style={{
+                                      background: activa ? "var(--vino-primary)" : "#F8FAFC",
+                                      color: activa ? "#FFFFFF" : "#334155",
+                                      border: activa ? "1.5px solid var(--vino-primary)" : "1.5px solid #CBD5E1",
+                                      borderRadius: "0.6rem",
+                                      padding: "0.45rem 0.85rem",
+                                      fontSize: "0.82rem",
+                                      fontWeight: "800",
+                                      cursor: "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "0.45rem",
+                                      boxShadow: activa ? "0 3px 10px rgba(123, 24, 50, 0.22)" : "none",
+                                      transition: "all 0.15s ease",
+                                    }}
+                                  >
+                                    <span>
+                                      Versión {ver.numeroVersion}
+                                      {ver.esUltimaVersion && grupo.versiones.length > 1 ? " (Última)" : ""}
+                                    </span>
+                                    <span
+                                      style={{
+                                        background: activa ? "rgba(255,255,255,0.22)" : ver.evaluacion ? "#DCFCE7" : "#FEF3C7",
+                                        color: activa ? "#FFFFFF" : ver.evaluacion ? "#166534" : "#92400E",
+                                        padding: "0.1rem 0.45rem",
+                                        borderRadius: "0.35rem",
+                                        fontSize: "0.74rem",
+                                        fontWeight: "800",
+                                      }}
+                                    >
+                                      {ieTexto}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Detalle y Nota Individual de la Versión Seleccionada */}
+                          {ensayoActivo && (
+                            <div
+                              style={{
+                                background: "#F8FAFC",
+                                border: "1px solid #E2E8F0",
+                                borderRadius: "0.8rem",
+                                padding: "1.15rem 1.25rem",
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: "flex",
+                                  justifyContent: "space-between",
+                                  alignItems: "center",
+                                  flexWrap: "wrap",
+                                  gap: "0.75rem",
+                                  marginBottom: ev ? "1rem" : 0,
+                                }}
+                              >
+                                <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+                                  <span
+                                    style={{
+                                      background: "var(--vino-primary)",
+                                      color: "#FFFFFF",
+                                      fontWeight: "800",
+                                      fontSize: "0.78rem",
+                                      padding: "0.25rem 0.65rem",
+                                      borderRadius: "0.45rem",
+                                    }}
+                                  >
+                                    Versión {ensayoActivo.numeroVersion} de {grupo.versiones.length}
+                                  </span>
+
+                                  <span
+                                    className="badge"
+                                    style={{
+                                      margin: 0,
+                                      padding: "0.2rem 0.55rem",
+                                      fontSize: "0.73rem",
+                                      background: ensayoActivo.fuente === "PDF" ? "#EFF6FF" : "var(--vino-subtle)",
+                                      color: ensayoActivo.fuente === "PDF" ? "#1D4ED8" : "var(--vino-primary)",
+                                      border: `1px solid ${ensayoActivo.fuente === "PDF" ? "#BFDBFE" : "#FBCFE8"}`,
+                                    }}
+                                  >
+                                    {ensayoActivo.fuente === "PDF" ? `📄 ${t("pdf_badge")}` : `✍️ ${t("direct_text_badge")}`}
+                                  </span>
+
+                                  <span style={{ fontSize: "0.8rem", color: "#475569", fontWeight: "700" }}>
+                                    📏 {ensayoActivo.total_palabras} {t("words_label")}
+                                  </span>
+
+                                  <span style={{ fontSize: "0.78rem", color: "#64748B" }}>
+                                    📅 {new Date(ensayoActivo.fecha_entrega).toLocaleDateString()}{" "}
+                                    {new Date(ensayoActivo.fecha_entrega).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                  </span>
+                                </div>
+
+                                <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                                  {ev ? (
+                                    <span
+                                      style={{
+                                        background: "#F0FDF4",
+                                        border: "1px solid #BBF7D0",
+                                        color: "#15803D",
+                                        padding: "0.35rem 0.75rem",
+                                        borderRadius: "0.5rem",
+                                        fontSize: "0.8rem",
+                                        fontWeight: "800",
+                                      }}
+                                    >
+                                      ✓ {t("history_status_evaluated")} (IE: {ev.indice_error})
+                                    </span>
+                                  ) : (
+                                    <span
+                                      style={{
+                                        background: "#FEF3C7",
+                                        border: "1px solid #FDE68A",
+                                        color: "#D97706",
+                                        padding: "0.35rem 0.75rem",
+                                        borderRadius: "0.5rem",
+                                        fontSize: "0.8rem",
+                                        fontWeight: "800",
+                                      }}
+                                    >
+                                      ⏳ {t("history_status_delivered")}
+                                    </span>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setEnsayoDetalleModal(ensayoActivo)}
+                                    style={{
+                                      background: "var(--vino-primary)",
+                                      border: "none",
+                                      color: "#FFFFFF",
+                                      padding: "0.5rem 0.95rem",
+                                      borderRadius: "0.55rem",
+                                      fontSize: "0.82rem",
+                                      fontWeight: "700",
+                                      cursor: "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "0.35rem",
+                                    }}
+                                  >
+                                    <Eye size={15} />
+                                    <span>{t("history_view_detail")}</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Tarjetas de Calificación Individual de esta Versión */}
+                              {ev && (
+                                <div
+                                  style={{
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))",
+                                    gap: "0.65rem",
+                                  }}
+                                >
+                                  <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "0.6rem", padding: "0.65rem 0.8rem" }}>
+                                    <div style={{ fontSize: "0.7rem", fontWeight: "800", color: "#64748B", textTransform: "uppercase" }}>
+                                      Índice de Error (IE)
+                                    </div>
+                                    <div style={{ fontSize: "1.1rem", fontWeight: "800", color: "var(--vino-primary)", marginTop: "0.15rem" }}>
+                                      {ev.indice_error}
+                                    </div>
+                                  </div>
+
+                                  <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "0.6rem", padding: "0.65rem 0.8rem" }}>
+                                    <div style={{ fontSize: "0.7rem", fontWeight: "800", color: "#64748B", textTransform: "uppercase" }}>
+                                      Nivel MCER
+                                    </div>
+                                    <div style={{ fontSize: "1.02rem", fontWeight: "800", color: "#15803D", marginTop: "0.15rem" }}>
+                                      {ev.interpretacion_mcer || "B2"}
+                                    </div>
+                                  </div>
+
+                                  <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "0.6rem", padding: "0.65rem 0.8rem" }}>
+                                    <div style={{ fontSize: "0.7rem", fontWeight: "800", color: "#64748B", textTransform: "uppercase" }}>
+                                      Coherencia
+                                    </div>
+                                    <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "#1E293B", marginTop: "0.15rem" }}>
+                                      {ev.banda_coherencia ?? "—"} <span style={{ fontSize: "0.78rem", color: "#64748B" }}>/ 9</span>
+                                    </div>
+                                  </div>
+
+                                  <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "0.6rem", padding: "0.65rem 0.8rem" }}>
+                                    <div style={{ fontSize: "0.7rem", fontWeight: "800", color: "#64748B", textTransform: "uppercase" }}>
+                                      Cohesión
+                                    </div>
+                                    <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "#1E293B", marginTop: "0.15rem" }}>
+                                      {ev.banda_cohesion ?? "—"} <span style={{ fontSize: "0.78rem", color: "#64748B" }}>/ 9</span>
+                                    </div>
+                                  </div>
+
+                                  <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "0.6rem", padding: "0.65rem 0.8rem" }}>
+                                    <div style={{ fontSize: "0.7rem", fontWeight: "800", color: "#64748B", textTransform: "uppercase" }}>
+                                      Err. Gramaticales
+                                    </div>
+                                    <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "#B91C1C", marginTop: "0.15rem" }}>
+                                      {ev.errores_gramaticales ?? 0}
+                                    </div>
+                                  </div>
+
+                                  <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: "0.6rem", padding: "0.65rem 0.8rem" }}>
+                                    <div style={{ fontSize: "0.7rem", fontWeight: "800", color: "#64748B", textTransform: "uppercase" }}>
+                                      Err. Léxicos
+                                    </div>
+                                    <div style={{ fontSize: "1.05rem", fontWeight: "800", color: "#B45309", marginTop: "0.15rem" }}>
+                                      {ev.errores_lexicos ?? 0}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
               )}
             </section>
