@@ -35,7 +35,9 @@ import {
   Calendar,
   Clock,
   BookOpen,
-  PenTool
+  PenTool,
+  Upload,
+  Download
 } from "lucide-react";
 
 function generarUsernameEstudiante(nombre, ci, fallbackEmail) {
@@ -103,6 +105,14 @@ export default function DocentePage() {
   const [estudianteFormError, setEstudianteFormError] = useState("");
   const [estudianteCreadoModal, setEstudianteCreadoModal] = useState(null);
   const [copiadoPassword, setCopiadoPassword] = useState(false);
+
+  // State: Importación Masiva por Excel / CSV
+  const [mostrarModalImportar, setMostrarModalImportar] = useState(false);
+  const [archivoExcel, setArchivoExcel] = useState(null);
+  const [importandoExcel, setImportandoExcel] = useState(false);
+  const [importarError, setImportarError] = useState("");
+  const [resultadoImportacion, setResultadoImportacion] = useState(null);
+  const [copiadoFilaId, setCopiadoFilaId] = useState(null);
 
   // State: Entregas de Ensayos por Estudiantes
   const [ensayos, setEnsayos] = useState([]);
@@ -315,6 +325,107 @@ export default function DocentePage() {
     navigator.clipboard.writeText(passwordSolo);
     setCopiadoPassword(true);
     setTimeout(() => setCopiadoPassword(false), 3000);
+  }
+
+  function handleAbrirModalImportar() {
+    setArchivoExcel(null);
+    setImportarError("");
+    setMostrarModalImportar(true);
+  }
+
+  async function handleDescargarPlantillaExcel() {
+    if (!selectedGrupoId) return;
+    try {
+      const res = await api.get(`grupos/${selectedGrupoId}/plantilla-estudiantes/`, {
+        responseType: "blob",
+      });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `plantilla_estudiantes_${grupoSeleccionado?.nombre || "curso"}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Error al descargar plantilla Excel:", err);
+      setImportarError("No se pudo descargar la plantilla Excel.");
+    }
+  }
+
+  async function handleSubirExcelEstudiantes(e) {
+    e.preventDefault();
+    if (!selectedGrupoId || !archivoExcel) {
+      setImportarError("Selecciona un archivo Excel (.xlsx) o CSV (.csv) antes de importar.");
+      return;
+    }
+    setImportarError("");
+    setImportandoExcel(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("archivo", archivoExcel);
+
+      const res = await api.post(`grupos/${selectedGrupoId}/importar-estudiantes/`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      const nuevosImportados = res.data.importados || [];
+      // Combinar con la lista actual preservando temp_password de los recién importados
+      setEstudiantes((prev) => {
+        const mapa = new Map(prev.map((item) => [item.id, item]));
+        for (const imp of nuevosImportados) {
+          mapa.set(imp.id, imp);
+        }
+        return Array.from(mapa.values());
+      });
+
+      setGrupos((prevGrupos) =>
+        prevGrupos.map((g) =>
+          g.id === selectedGrupoId
+            ? { ...g, total_estudiantes: (g.total_estudiantes || 0) + nuevosImportados.length }
+            : g
+        )
+      );
+
+      setResultadoImportacion(res.data);
+      setMostrarModalImportar(false);
+      setArchivoExcel(null);
+    } catch (err) {
+      const detalle = err.response?.data?.detail || "Error al procesar el archivo de estudiantes.";
+      const errs = err.response?.data?.errores;
+      if (errs && errs.length > 0) {
+        setImportarError(`${detalle} (${errs.map((x) => `Fila ${x.fila}: ${x.error}`).join(" | ")})`);
+      } else {
+        setImportarError(detalle);
+      }
+    } finally {
+      setImportandoExcel(false);
+    }
+  }
+
+  function handleDescargarCredencialesCSV(lista) {
+    if (!lista || lista.length === 0) return;
+    const encabezados = ["Nombres", "Apellidos", "CI", "Usuario_Login", "Correo", "Password_Temporal", "Correo_Enviado"];
+    const filas = lista.map((est) => [
+      `"${(est.nombre || "").replace(/"/g, '""')}"`,
+      `"${(est.apellido || "").replace(/"/g, '""')}"`,
+      `"${(est.ci || "").replace(/"/g, '""')}"`,
+      `"${(est.username || "").replace(/"/g, '""')}"`,
+      `"${(est.email || "").replace(/"/g, '""')}"`,
+      `"${(est.temp_password || "").replace(/"/g, '""')}"`,
+      est.email_enviado ? "SI" : "NO",
+    ]);
+    const csvContent = "\uFEFF" + [encabezados.join(","), ...filas.map((r) => r.join(","))].join("\r\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `credenciales_${grupoSeleccionado?.nombre || "curso"}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   }
 
   // Quitar Estudiante
@@ -973,28 +1084,184 @@ export default function DocentePage() {
                             </p>
                           </div>
 
-                          <button
-                            onClick={handleAbrirModalCrear}
-                            style={{
-                              background: "linear-gradient(135deg, var(--vino-primary), var(--vino-light))",
-                              color: "#FFFFFF",
-                              border: "none",
-                              padding: "0.75rem 1.4rem",
-                              borderRadius: "0.75rem",
-                              fontWeight: "800",
-                              fontSize: "0.92rem",
-                              cursor: "pointer",
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "0.55rem",
-                              boxShadow: "0 4px 14px rgba(123, 24, 50, 0.25)",
-                              transition: "all 0.15s ease"
-                            }}
-                          >
-                            <UserPlus size={18} />
-                            <span>+ Agregar Estudiante</span>
-                          </button>
+                          <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+                            <button
+                              onClick={handleAbrirModalImportar}
+                              style={{
+                                background: "#FFFFFF",
+                                color: "var(--vino-primary)",
+                                border: "1.5px solid var(--vino-primary)",
+                                padding: "0.75rem 1.25rem",
+                                borderRadius: "0.75rem",
+                                fontWeight: "800",
+                                fontSize: "0.92rem",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.55rem",
+                                transition: "all 0.15s ease"
+                              }}
+                            >
+                              <Upload size={18} />
+                              <span>Subir Excel / CSV</span>
+                            </button>
+
+                            <button
+                              onClick={handleAbrirModalCrear}
+                              style={{
+                                background: "linear-gradient(135deg, var(--vino-primary), var(--vino-light))",
+                                color: "#FFFFFF",
+                                border: "none",
+                                padding: "0.75rem 1.4rem",
+                                borderRadius: "0.75rem",
+                                fontWeight: "800",
+                                fontSize: "0.92rem",
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "0.55rem",
+                                boxShadow: "0 4px 14px rgba(123, 24, 50, 0.25)",
+                                transition: "all 0.15s ease"
+                              }}
+                            >
+                              <UserPlus size={18} />
+                              <span>+ Agregar Estudiante</span>
+                            </button>
+                          </div>
                         </div>
+
+                        {/* Panel de Resultados de Importación Masiva (Excel / CSV) */}
+                        {resultadoImportacion && (
+                          <div style={{
+                            background: "#F0FDF4",
+                            border: "1.5px solid #86EFAC",
+                            borderRadius: "0.85rem",
+                            padding: "1.25rem 1.5rem",
+                            marginBottom: "1.5rem",
+                            boxShadow: "0 4px 14px rgba(22, 163, 74, 0.08)"
+                          }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.85rem" }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                                <CheckCircle2 size={22} color="#16A34A" />
+                                <h3 style={{ fontSize: "1.05rem", fontWeight: "800", color: "#166534", margin: 0 }}>
+                                  ¡Importación Masiva Completada! ({resultadoImportacion.total_importados} estudiante(s) registrado(s))
+                                </h3>
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+                                {resultadoImportacion.importados?.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDescargarCredencialesCSV(resultadoImportacion.importados)}
+                                    style={{
+                                      background: "#166534",
+                                      color: "#FFFFFF",
+                                      border: "none",
+                                      padding: "0.5rem 0.95rem",
+                                      borderRadius: "0.55rem",
+                                      fontSize: "0.82rem",
+                                      fontWeight: "700",
+                                      cursor: "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "0.4rem"
+                                    }}
+                                  >
+                                    <Download size={15} />
+                                    <span>Descargar Credenciales (CSV / Excel)</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => setResultadoImportacion(null)}
+                                  style={{ background: "none", border: "none", color: "#64748B", cursor: "pointer", padding: "0.2rem" }}
+                                  title="Cerrar resumen"
+                                >
+                                  <X size={18} />
+                                </button>
+                              </div>
+                            </div>
+
+                            <p style={{ fontSize: "0.88rem", color: "#15803D", marginBottom: "0.9rem" }}>
+                              Se enviaron las credenciales por correo electrónico y también puedes visualizar o copiar la contraseña temporal de cada estudiante aquí abajo:
+                            </p>
+
+                            {resultadoImportacion.importados?.length > 0 && (
+                              <div style={{ overflowX: "auto", background: "#FFFFFF", borderRadius: "0.65rem", border: "1px solid #BBF7D0", marginBottom: resultadoImportacion.errores?.length ? "0.9rem" : 0 }}>
+                                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.86rem", textAlign: "left" }}>
+                                  <thead>
+                                    <tr style={{ background: "#F8FAFC", borderBottom: "1px solid #E2E8F0", color: "#475569", fontWeight: "800" }}>
+                                      <th style={{ padding: "0.65rem 0.85rem" }}>Estudiante</th>
+                                      <th style={{ padding: "0.65rem 0.85rem" }}>Usuario Login</th>
+                                      <th style={{ padding: "0.65rem 0.85rem" }}>C.I.</th>
+                                      <th style={{ padding: "0.65rem 0.85rem" }}>Correo</th>
+                                      <th style={{ padding: "0.65rem 0.85rem" }}>Contraseña Temporal</th>
+                                      <th style={{ padding: "0.65rem 0.85rem" }}>Envío Correo</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {resultadoImportacion.importados.map((imp) => (
+                                      <tr key={imp.id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                                        <td style={{ padding: "0.65rem 0.85rem", fontWeight: "700", color: "#1E293B" }}>
+                                          {imp.nombre} {imp.apellido}
+                                        </td>
+                                        <td style={{ padding: "0.65rem 0.85rem", fontWeight: "800", color: "var(--vino-primary)" }}>
+                                          {imp.username}
+                                        </td>
+                                        <td style={{ padding: "0.65rem 0.85rem", color: "#334155", fontWeight: "600" }}>
+                                          {imp.ci}
+                                        </td>
+                                        <td style={{ padding: "0.65rem 0.85rem", color: "#475569" }}>
+                                          {imp.email}
+                                        </td>
+                                        <td style={{ padding: "0.65rem 0.85rem" }}>
+                                          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", background: "#FEF2F2", border: "1px dashed #FCA5A5", padding: "0.25rem 0.6rem", borderRadius: "0.45rem" }}>
+                                            <span style={{ fontFamily: "monospace", fontWeight: "800", color: "#991B1B", fontSize: "0.92rem" }}>
+                                              {imp.temp_password}
+                                            </span>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                navigator.clipboard.writeText(imp.temp_password || "");
+                                                setCopiadoFilaId(imp.id);
+                                                setTimeout(() => setCopiadoFilaId(null), 2500);
+                                              }}
+                                              style={{ background: "var(--vino-primary)", color: "#FFF", border: "none", borderRadius: "0.35rem", padding: "0.2rem 0.45rem", fontSize: "0.75rem", fontWeight: "700", cursor: "pointer" }}
+                                            >
+                                              {copiadoFilaId === imp.id ? "¡Copiado!" : "Copiar"}
+                                            </button>
+                                          </div>
+                                        </td>
+                                        <td style={{ padding: "0.65rem 0.85rem" }}>
+                                          <span style={{
+                                            fontSize: "0.75rem",
+                                            fontWeight: "800",
+                                            padding: "0.2rem 0.55rem",
+                                            borderRadius: "999px",
+                                            background: imp.email_enviado ? "#DCFCE7" : "#FEF3C7",
+                                            color: imp.email_enviado ? "#166534" : "#92400E"
+                                          }}>
+                                            {imp.email_enviado ? "Enviado" : "Ver clave aquí"}
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            )}
+
+                            {resultadoImportacion.errores?.length > 0 && (
+                              <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: "0.6rem", padding: "0.75rem 1rem", color: "#991B1B", fontSize: "0.84rem" }}>
+                                <strong>Filas con observaciones ({resultadoImportacion.errores.length}):</strong>
+                                <ul style={{ margin: "0.35rem 0 0 1.2rem", padding: 0 }}>
+                                  {resultadoImportacion.errores.map((er, i) => (
+                                    <li key={i}>Fila {er.fila}: {er.error}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Modal / Alerta de Credenciales Generadas */}
                         {estudianteCreadoModal && (
@@ -1345,27 +1612,71 @@ export default function DocentePage() {
                                 </div>
 
                                 {estudianteEditando && (
-                                  <div style={{
-                                    background: "#FFFBEB",
-                                    border: "1px solid #FDE68A",
-                                    padding: "0.85rem 1rem",
-                                    borderRadius: "0.75rem",
-                                    marginBottom: "1.25rem",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "0.65rem"
-                                  }}>
-                                    <input
-                                      type="checkbox"
-                                      id="regenerar"
-                                      checked={regenerarPasswordEdit}
-                                      onChange={(e) => setRegenerarPasswordEdit(e.target.checked)}
-                                      style={{ width: "18px", height: "18px", accentColor: "var(--vino-primary)", cursor: "pointer" }}
-                                    />
-                                    <label htmlFor="regenerar" style={{ fontSize: "0.85rem", fontWeight: "700", color: "#92400E", cursor: "pointer" }}>
-                                      Regenerar y reenviar nueva contraseña temporal
-                                    </label>
-                                  </div>
+                                  <>
+                                    {estudianteEditando.temp_password && (
+                                      <div style={{
+                                        background: "#FEF2F2",
+                                        border: "1px dashed #FCA5A5",
+                                        padding: "0.85rem 1rem",
+                                        borderRadius: "0.75rem",
+                                        marginBottom: "1rem",
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                        gap: "0.75rem"
+                                      }}>
+                                        <div>
+                                          <span style={{ fontSize: "0.78rem", fontWeight: "800", color: "#991B1B", textTransform: "uppercase" }}>
+                                            🔑 Contraseña Temporal Generada
+                                          </span>
+                                          <div style={{ fontFamily: "monospace", fontSize: "1.1rem", fontWeight: "800", color: "#991B1B", marginTop: "0.2rem" }}>
+                                            {estudianteEditando.temp_password}
+                                          </div>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleCopiarCredenciales(estudianteEditando)}
+                                          style={{
+                                            background: "var(--vino-primary)",
+                                            color: "#FFFFFF",
+                                            border: "none",
+                                            padding: "0.5rem 0.9rem",
+                                            borderRadius: "0.5rem",
+                                            fontSize: "0.82rem",
+                                            fontWeight: "700",
+                                            cursor: "pointer",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "0.4rem"
+                                          }}
+                                        >
+                                          <Copy size={14} />
+                                          <span>{copiadoPassword ? "¡Copiada!" : "Copiar Clave"}</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                    <div style={{
+                                      background: "#FFFBEB",
+                                      border: "1px solid #FDE68A",
+                                      padding: "0.85rem 1rem",
+                                      borderRadius: "0.75rem",
+                                      marginBottom: "1.25rem",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "0.65rem"
+                                    }}>
+                                      <input
+                                        type="checkbox"
+                                        id="regenerar"
+                                        checked={regenerarPasswordEdit}
+                                        onChange={(e) => setRegenerarPasswordEdit(e.target.checked)}
+                                        style={{ width: "18px", height: "18px", accentColor: "var(--vino-primary)", cursor: "pointer" }}
+                                      />
+                                      <label htmlFor="regenerar" style={{ fontSize: "0.85rem", fontWeight: "700", color: "#92400E", cursor: "pointer" }}>
+                                        Regenerar, mostrar en pantalla y enviar por correo nueva contraseña temporal
+                                      </label>
+                                    </div>
+                                  </>
                                 )}
 
                                 <div style={{
@@ -1405,6 +1716,207 @@ export default function DocentePage() {
                                       <>
                                         <Check size={18} />
                                         <span>{estudianteEditando ? "Actualizar Datos" : "Guardar Estudiante"}</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </form>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* MODAL FLOTANTE IMPORTAR ESTUDIANTES DESDE EXCEL / CSV */}
+                        {mostrarModalImportar && (
+                          <div
+                            style={{
+                              position: "fixed",
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              bottom: 0,
+                              backgroundColor: "rgba(15, 23, 42, 0.65)",
+                              backdropFilter: "blur(6px)",
+                              WebkitBackdropFilter: "blur(6px)",
+                              zIndex: 9999,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              padding: "1rem"
+                            }}
+                            onClick={() => !importandoExcel && setMostrarModalImportar(false)}
+                          >
+                            <div
+                              className="modal-animate"
+                              style={{
+                                background: "#FFFFFF",
+                                borderRadius: "1.25rem",
+                                boxShadow: "0 25px 50px -12px rgba(123, 24, 50, 0.25), 0 12px 24px -8px rgba(0, 0, 0, 0.15)",
+                                width: "100%",
+                                maxWidth: "560px",
+                                overflow: "hidden",
+                                border: "1px solid rgba(226, 232, 240, 0.9)"
+                              }}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div style={{
+                                background: "linear-gradient(135deg, var(--vino-primary) 0%, var(--vino-light) 100%)",
+                                padding: "1.35rem 1.5rem",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center"
+                              }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+                                  <div style={{
+                                    width: "42px",
+                                    height: "42px",
+                                    borderRadius: "0.75rem",
+                                    background: "rgba(255, 255, 255, 0.18)",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    color: "#FFFFFF"
+                                  }}>
+                                    <Upload size={22} color="#FFFFFF" />
+                                  </div>
+                                  <div>
+                                    <h3 style={{ fontSize: "1.18rem", fontWeight: "800", margin: 0, color: "#FFFFFF" }}>
+                                      Subir Estudiantes por Excel / CSV
+                                    </h3>
+                                    <p style={{ fontSize: "0.82rem", color: "rgba(255, 255, 255, 0.85)", margin: "0.15rem 0 0 0", fontWeight: "500" }}>
+                                      Curso destino: {grupoSeleccionado?.nombre}
+                                    </p>
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => !importandoExcel && setMostrarModalImportar(false)}
+                                  style={{
+                                    background: "rgba(255, 255, 255, 0.15)",
+                                    border: "1px solid rgba(255, 255, 255, 0.25)",
+                                    borderRadius: "50%",
+                                    width: "34px",
+                                    height: "34px",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    color: "#FFFFFF",
+                                    cursor: "pointer"
+                                  }}
+                                >
+                                  <X size={18} color="#FFFFFF" />
+                                </button>
+                              </div>
+
+                              <form onSubmit={handleSubirExcelEstudiantes} style={{ padding: "1.5rem" }}>
+                                {importarError && (
+                                  <div style={{
+                                    background: "#FEF2F2",
+                                    border: "1px solid #FECACA",
+                                    color: "#DC2626",
+                                    padding: "0.75rem 1rem",
+                                    borderRadius: "0.75rem",
+                                    fontSize: "0.84rem",
+                                    fontWeight: "600",
+                                    marginBottom: "1.1rem",
+                                    display: "flex",
+                                    alignItems: "flex-start",
+                                    gap: "0.5rem"
+                                  }}>
+                                    <AlertCircle size={16} color="#DC2626" style={{ flexShrink: 0, marginTop: "2px" }} />
+                                    <span>{importarError}</span>
+                                  </div>
+                                )}
+
+                                <div style={{
+                                  background: "#F8FAFC",
+                                  border: "1px solid #E2E8F0",
+                                  borderRadius: "0.75rem",
+                                  padding: "1rem",
+                                  marginBottom: "1.15rem",
+                                  fontSize: "0.86rem",
+                                  color: "#334155"
+                                }}>
+                                  <p style={{ fontWeight: "800", margin: "0 0 0.45rem 0", color: "#1E293B" }}>
+                                    Columnas requeridas en tu archivo Excel (.xlsx) o CSV:
+                                  </p>
+                                  <ul style={{ margin: "0 0 0.85rem 1.2rem", padding: 0, lineHeight: 1.55 }}>
+                                    <li><strong>Nombres</strong> y <strong>Apellidos</strong> *(o una sola columna <strong>Nombre Completo</strong>)*</li>
+                                    <li><strong>CI</strong> *(Cédula de Identidad / Documento)*</li>
+                                    <li><strong>Correo</strong> *(Correo electrónico al que se enviará su contraseña temporal)*</li>
+                                  </ul>
+                                  <button
+                                    type="button"
+                                    onClick={handleDescargarPlantillaExcel}
+                                    style={{
+                                      background: "#FFFFFF",
+                                      color: "var(--vino-primary)",
+                                      border: "1.5px solid var(--vino-primary)",
+                                      padding: "0.45rem 0.9rem",
+                                      borderRadius: "0.55rem",
+                                      fontSize: "0.82rem",
+                                      fontWeight: "700",
+                                      cursor: "pointer",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: "0.4rem"
+                                    }}
+                                  >
+                                    <Download size={15} />
+                                    <span>Descargar Plantilla Excel (.xlsx)</span>
+                                  </button>
+                                </div>
+
+                                <div className="form-group" style={{ marginBottom: "1.25rem" }}>
+                                  <label style={{ fontSize: "0.86rem", fontWeight: "700", color: "#334155", marginBottom: "0.4rem", display: "block" }}>
+                                    Seleccionar archivo Excel (.xlsx) o CSV (.csv) <span style={{ color: "var(--vino-primary)" }}>*</span>
+                                  </label>
+                                  <input
+                                    type="file"
+                                    accept=".xlsx,.csv"
+                                    onChange={(e) => setArchivoExcel(e.target.files?.[0] || null)}
+                                    className="input-field"
+                                    style={{ padding: "0.65rem", borderRadius: "0.65rem", fontSize: "0.88rem" }}
+                                    required
+                                  />
+                                </div>
+
+                                <div style={{
+                                  display: "flex",
+                                  justifyContent: "flex-end",
+                                  alignItems: "center",
+                                  gap: "0.75rem",
+                                  paddingTop: "1rem",
+                                  borderTop: "1px solid #F1F5F9"
+                                }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setMostrarModalImportar(false)}
+                                    className="btn-secondary"
+                                    style={{ margin: 0, minWidth: "110px" }}
+                                    disabled={importandoExcel}
+                                  >
+                                    Cancelar
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    className="btn-primary"
+                                    style={{
+                                      margin: 0,
+                                      width: "auto",
+                                      minWidth: "210px",
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      gap: "0.5rem"
+                                    }}
+                                    disabled={importandoExcel}
+                                  >
+                                    {importandoExcel ? (
+                                      <span>Importando y enviando correos...</span>
+                                    ) : (
+                                      <>
+                                        <Upload size={18} />
+                                        <span>Importar y Enviar Claves</span>
                                       </>
                                     )}
                                   </button>
@@ -1458,10 +1970,17 @@ export default function DocentePage() {
                                       </div>
                                     </td>
                                     <td style={{ padding: "1rem 1.15rem" }}>
-                                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.88rem", fontWeight: "800", background: "var(--vino-subtle)", color: "var(--vino-primary)", padding: "0.35rem 0.75rem", borderRadius: "0.5rem", border: "1px solid rgba(123,24,50,0.15)" }}>
-                                        <KeyRound size={14} />
-                                        <span>{est.username || generarUsernameEstudiante(est.nombre, est.ci, est.email)}</span>
-                                      </span>
+                                      <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", alignItems: "flex-start" }}>
+                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.88rem", fontWeight: "800", background: "var(--vino-subtle)", color: "var(--vino-primary)", padding: "0.35rem 0.75rem", borderRadius: "0.5rem", border: "1px solid rgba(123,24,50,0.15)" }}>
+                                          <KeyRound size={14} />
+                                          <span>{est.username || generarUsernameEstudiante(est.nombre, est.ci, est.email)}</span>
+                                        </span>
+                                        {est.temp_password && (
+                                          <span style={{ fontSize: "0.76rem", fontFamily: "monospace", fontWeight: "800", color: "#991B1B", background: "#FEF2F2", border: "1px dashed #FCA5A5", padding: "0.15rem 0.5rem", borderRadius: "0.35rem" }}>
+                                            🔑 {est.temp_password}
+                                          </span>
+                                        )}
+                                      </div>
                                     </td>
                                     <td style={{ padding: "1rem 1.15rem", color: "#1E293B", fontWeight: "700", fontSize: "0.95rem" }}>
                                       {est.ci || est.username || "—"}

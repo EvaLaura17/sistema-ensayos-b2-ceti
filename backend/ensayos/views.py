@@ -507,6 +507,334 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                 'activo': estudiante.activo
             }, status=status.HTTP_200_OK)
 
+    @action(detail=True, methods=['get'], url_path='plantilla-estudiantes')
+    def plantilla_estudiantes(self, request, pk=None):
+        """
+        Descarga una plantilla Excel (.xlsx) para carga masiva de estudiantes en el paralelo.
+        Columnas: Nombres, Apellidos, CI, Correo
+        """
+        import io
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+        from django.http import HttpResponse
+
+        paralelo = self.get_object()
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Estudiantes"
+
+        headers = ["Nombres", "Apellidos", "CI", "Correo"]
+        ws.append(headers)
+
+        header_fill = PatternFill(start_color="7B1832", end_color="7B1832", fill_type="solid")
+        header_font = Font(bold=True, color="FFFFFF")
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+
+        # Filas de ejemplo orientativas
+        ws.append(["Juan Carlos", "Perez Gomez", "12345678", "juan.perez@ejemplo.com"])
+        ws.append(["Maria Fernanda", "Lopez Quispe", "87654321", "maria.lopez@ejemplo.com"])
+
+        anchos = [24, 24, 16, 34]
+        for idx, ancho in enumerate(anchos, start=1):
+            col_letter = openpyxl.utils.get_column_letter(idx)
+            ws.column_dimensions[col_letter].width = ancho
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+
+        nombre_limpio = re.sub(r'[^a-zA-Z0-9_-]', '_', paralelo.nombre or 'paralelo')
+        response = HttpResponse(
+            buf.getvalue(),
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = f'attachment; filename="plantilla_estudiantes_{nombre_limpio}.xlsx"'
+        return response
+
+    @action(detail=True, methods=['post'], url_path='importar-estudiantes')
+    def importar_estudiantes(self, request, pk=None):
+        """
+        Carga masiva de estudiantes desde un archivo Excel (.xlsx) o CSV (.csv) para el paralelo.
+        Exige los mismos datos que el registro individual: Nombres y Apellidos (o Nombre Completo), C.I. y Correo.
+        Genera contraseña temporal para cada alumno, la envía por correo y la devuelve en la respuesta
+        para que el docente también pueda visualizarla y copiarla en pantalla.
+        """
+        import csv
+        import io
+        import openpyxl
+
+        if not request.user.is_authenticated or not request.user.rol or request.user.rol.nombre not in ['DOCENTE', 'ADMINISTRADOR']:
+            return Response({'detail': 'No tiene permisos para importar estudiantes.'}, status=status.HTTP_403_FORBIDDEN)
+
+        paralelo = self.get_object()
+        archivo = request.FILES.get('archivo')
+        if not archivo:
+            return Response({'detail': 'Debe seleccionar un archivo Excel (.xlsx) o CSV (.csv).'}, status=status.HTTP_400_BAD_REQUEST)
+
+        nombre_archivo = (archivo.name or '').lower().strip()
+        filas_crudas = []
+
+        try:
+            if nombre_archivo.endswith('.xlsx'):
+                wb = openpyxl.load_workbook(archivo, data_only=True)
+                ws = wb.active
+                rows_iter = list(ws.iter_rows(values_only=True))
+                if not rows_iter:
+                    return Response({'detail': 'El archivo Excel está vacío.'}, status=status.HTTP_400_BAD_REQUEST)
+                encabezados = [str(c or '').strip() for c in rows_iter[0]]
+                for row_vals in rows_iter[1:]:
+                    if not row_vals or all(v is None or str(v).strip() == '' for v in row_vals):
+                        continue
+                    fila_dict = {}
+                    for i, h in enumerate(encabezados):
+                        if h:
+                            val = row_vals[i] if i < len(row_vals) else ''
+                            if isinstance(val, float) and val.is_integer():
+                                val = int(val)
+                            fila_dict[h] = '' if val is None else str(val).strip()
+                    filas_crudas.append(fila_dict)
+            elif nombre_archivo.endswith('.csv'):
+                contenido = archivo.read().decode('utf-8-sig', errors='replace')
+                muestra = contenido[:4096]
+                delimiter = ';' if muestra.count(';') > muestra.count(',') else ','
+                reader = csv.DictReader(io.StringIO(contenido), delimiter=delimiter)
+                for row in reader:
+                    if not row or all(not str(v or '').strip() for v in row.values()):
+                        continue
+                    filas_crudas.append({str(k or '').strip(): str(v or '').strip() for k, v in row.items()})
+            else:
+                return Response(
+                    {'detail': 'Formato no soportado. Suba un archivo Excel (.xlsx) o CSV (.csv).'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        except Exception as exc:
+            return Response({'detail': f'No se pudo leer el archivo: {exc}'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not filas_crudas:
+            return Response({'detail': 'El archivo no contiene filas de estudiantes para importar.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        def norm_key(k: str) -> str:
+            s = unicodedata.normalize('NFKD', k.strip()).encode('ASCII', 'ignore').decode('utf-8').lower()
+            return re.sub(r'[^a-z0-9]', '', s)
+
+        rol_estudiante, _ = Rol.objects.get_or_create(nombre="ESTUDIANTE")
+        sender_email = (
+            f"EssayCoach • CETI <{settings.EMAIL_HOST_USER}>"
+            if getattr(settings, "EMAIL_HOST_USER", None)
+            else getattr(settings, "DEFAULT_FROM_EMAIL", "soporte@ceti.edu")
+        )
+
+        importados = []
+        errores = []
+
+        for idx, fila in enumerate(filas_crudas, start=2):
+            mapa = {norm_key(k): v for k, v in fila.items() if k}
+
+            nombre = (
+                mapa.get('nombres')
+                or mapa.get('nombre')
+                or mapa.get('firstname')
+                or ''
+            ).strip()
+            apellido = (
+                mapa.get('apellidos')
+                or mapa.get('apellido')
+                or mapa.get('lastname')
+                or ''
+            ).strip()
+            nombre_completo = (
+                mapa.get('nombrecompleto')
+                or mapa.get('nombreyapellido')
+                or mapa.get('nombresyapellidos')
+                or mapa.get('estudiante')
+                or mapa.get('alumno')
+                or ''
+            ).strip()
+
+            if not (nombre and apellido) and nombre_completo:
+                partes = nombre_completo.split()
+                if len(partes) == 1:
+                    nombre = partes[0]
+                    apellido = partes[0]
+                elif len(partes) == 2:
+                    nombre, apellido = partes[0], partes[1]
+                elif len(partes) == 3:
+                    nombre = partes[0]
+                    apellido = " ".join(partes[1:])
+                else:
+                    nombre = " ".join(partes[:-2])
+                    apellido = " ".join(partes[-2:])
+
+            ci_raw = (
+                mapa.get('ci')
+                or mapa.get('carnet')
+                or mapa.get('documento')
+                or mapa.get('cedula')
+                or mapa.get('carnetdeidentidad')
+                or ''
+            ).strip()
+            # Limpiar '.0' si Excel exportó número como float
+            if ci_raw.endswith('.0'):
+                ci_raw = ci_raw[:-2].strip()
+            ci_input = re.sub(r'\s+', '', ci_raw)
+
+            email_custom = (
+                mapa.get('correo')
+                or mapa.get('email')
+                or mapa.get('correoelectronico')
+                or mapa.get('mail')
+                or ''
+            ).strip().lower()
+
+            if not nombre or not apellido:
+                errores.append({'fila': idx, 'error': 'Falta Nombre o Apellido del estudiante.'})
+                continue
+            if not ci_input:
+                errores.append({'fila': idx, 'error': f'Falta el C.I. para {nombre} {apellido}.'})
+                continue
+            if not email_custom or '@' not in email_custom:
+                errores.append({'fila': idx, 'error': f'Correo inválido o vacío para {nombre} {apellido} ({email_custom}).'})
+                continue
+
+            ci_int = int(ci_input) if ci_input.isdigit() else None
+
+            user_con_email = Usuario.objects.filter(email__iexact=email_custom).first()
+            if user_con_email and user_con_email.rol and user_con_email.rol.nombre in ['DOCENTE', 'ADMINISTRADOR']:
+                errores.append({
+                    'fila': idx,
+                    'error': f'El correo {email_custom} pertenece a una cuenta de {user_con_email.rol.nombre}.'
+                })
+                continue
+
+            user_con_ci = Usuario.objects.filter(ci=ci_int).first() if ci_int else None
+            if user_con_ci and user_con_email and user_con_ci.id != user_con_email.id:
+                errores.append({
+                    'fila': idx,
+                    'error': f'El C.I. {ci_input} y el correo {email_custom} pertenecen a usuarios distintos.'
+                })
+                continue
+
+            username_generado = generar_username_estudiante(nombre, ci_input)
+            temp_password = generar_password_temporal()
+
+            if user_con_ci:
+                estudiante = user_con_ci
+                estudiante.nombre = nombre
+                estudiante.apellido = apellido
+                estudiante.email = email_custom
+                estudiante.activo = True
+                estudiante.set_temporary_password(temp_password)
+                estudiante.save()
+            elif user_con_email:
+                estudiante = user_con_email
+                estudiante.nombre = nombre
+                estudiante.apellido = apellido
+                if ci_int is not None:
+                    estudiante.ci = ci_int
+                estudiante.activo = True
+                estudiante.set_temporary_password(temp_password)
+                estudiante.save()
+            else:
+                estudiante = Usuario(
+                    nombre=nombre,
+                    apellido=apellido,
+                    email=email_custom,
+                    ci=ci_int,
+                    rol=rol_estudiante,
+                    activo=True,
+                )
+                estudiante.set_temporary_password(temp_password)
+                estudiante.save()
+
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """
+                    INSERT INTO estudiantes_paralelos (estudiante_id, paralelo_id, fecha_inscripcion)
+                    VALUES (%s, %s, CURRENT_TIMESTAMP)
+                    ON CONFLICT (estudiante_id, paralelo_id) DO NOTHING;
+                    """,
+                    [str(estudiante.id), str(paralelo.id)],
+                )
+
+            email_enviado = False
+            asunto = f"EssayCoach • Welcome to the B2 Essay Evaluation System ({paralelo.nombre})"
+            mensaje = (
+                f"Dear {estudiante.get_full_name()},\n\n"
+                f"Welcome to \"EssayCoach, Sistema de Evaluación de ensayos B2\" (B2 Essay Evaluation System) "
+                f"at Centro de Enseñanza y Traducción de Idiomas (CETI) - Universidad Privada del Valle!\n\n"
+                f"Your teacher has registered you in the following course:\n"
+                f"📌 Course: {paralelo.nombre} - Level {paralelo.nivel_mcer}\n\n"
+                f"Here are your initial platform access credentials:\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"📧 Registered Email: {estudiante.email}\n"
+                f"🆔 Student ID (C.I.): {estudiante.ci or ci_input}\n"
+                f"👤 Username: {username_generado}\n"
+                f"🔑 Temporary Password: {temp_password}\n"
+                f"👥 Parallel / Course: {paralelo.nombre} - Level {paralelo.nivel_mcer}\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                f"Getting Started Instructions:\n"
+                f"1. Access the EssayCoach platform.\n"
+                f"2. Log in using your Registered Email (or Student ID / Username) and the Temporary Password shown above.\n"
+                f"3. For security reasons, you will be asked to change your temporary password upon your first login.\n"
+                f"4. View your assigned essay prompts and begin drafting your essays in English to receive automated pedagogical feedback.\n\n"
+                f"If you have any questions or difficulties accessing your account, please reach out to your instructor.\n\n"
+                f"Best regards,\n"
+                f"EssayCoach Academic Team\n"
+                f"Centro de Enseñanza y Traducción de Idiomas (CETI)\n"
+                f"Universidad Privada del Valle"
+            )
+            try:
+                send_mail(
+                    subject=asunto,
+                    message=mensaje,
+                    from_email=sender_email,
+                    recipient_list=[estudiante.email],
+                    fail_silently=False,
+                )
+                email_enviado = True
+            except Exception as err_mail:
+                print(f"[Error Envío Correo Masivo EssayCoach ({estudiante.email})]: {err_mail}")
+                email_enviado = False
+
+            importados.append({
+                'id': str(estudiante.id),
+                'nombre': estudiante.nombre,
+                'apellido': estudiante.apellido,
+                'email': estudiante.email,
+                'username': username_generado,
+                'ci': str(ci_int) if ci_int is not None else ci_input,
+                'temp_password': temp_password,
+                'es_nuevo_usuario': True,
+                'email_enviado': email_enviado,
+                'activo': estudiante.activo,
+            })
+
+        if not importados and errores:
+            return Response(
+                {
+                    'detail': 'No se pudo importar ningún estudiante. Revise los errores del archivo.',
+                    'importados': [],
+                    'errores': errores,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                'total_procesados': len(filas_crudas),
+                'total_importados': len(importados),
+                'total_errores': len(errores),
+                'importados': importados,
+                'errores': errores,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
 # Alias para compatibilidad de vistas
 GrupoViewSet = ParaleloViewSet
 
