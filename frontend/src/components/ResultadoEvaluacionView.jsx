@@ -1205,6 +1205,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           1
@@ -1239,6 +1240,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           2
@@ -1274,6 +1276,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           3
@@ -1312,6 +1315,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           4
@@ -1345,6 +1349,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           5
@@ -1379,6 +1384,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           6
@@ -1414,6 +1420,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           7
@@ -1453,6 +1460,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           8
@@ -1486,6 +1494,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                             marginLeft: "2px",
                             verticalAlign: "super",
                             cursor: "pointer",
+                            userSelect: "none",
                           }}
                         >
                           9
@@ -1543,6 +1552,7 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
                                     marginLeft: "2px",
                                     verticalAlign: "super",
                                     cursor: "pointer",
+                                    userSelect: "none",
                                   }}
                                 >
                                   {anot.id}

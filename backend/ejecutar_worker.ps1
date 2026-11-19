@@ -39,7 +39,12 @@ try {
     Write-Warning "  [!] No se pudo conectar a Ollama en http://localhost:11434."
 }
 
-# 2. Configurar entorno si se especifica -ModoLocal
+# 2. Asegurar entorno del Worker Local (evitar bloqueo si falta DEBUG en .env)
+if (-not $env:DEBUG) {
+    $env:DEBUG = "True"
+}
+
+# 3. Configurar entorno si se especifica -ModoLocal
 if ($ModoLocal) {
     Write-Host "  [+] Activando entorno local (.env.test)" -ForegroundColor Cyan
     $env:DB_HOST = "127.0.0.1"

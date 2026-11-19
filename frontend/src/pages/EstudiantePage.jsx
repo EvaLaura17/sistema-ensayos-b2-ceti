@@ -289,12 +289,9 @@ export default function EstudiantePage() {
   }, [activeTab, consignaSeleccionada, textoEnsayo, tiempoRedaccion, intentosPegado]);
 
   function handlePasteBlock(e) {
-    const tipo = consignaSeleccionada?.tipo_test || "PRACTICA";
-    if (tipo === "PRE_TEST" || tipo === "POST_TEST") {
-      e.preventDefault();
-      setIntentosPegado((prev) => prev + 1);
-      setErrorEnvio("El pegado de texto externo no está permitido para esta prueba formal (Pre/Post Test). Por favor escribe tus ideas directamente en inglés.");
-    }
+    e.preventDefault();
+    setIntentosPegado((prev) => prev + 1);
+    setErrorEnvio("El pegado de texto externo no está permitido en la plataforma. Por favor, redacta tu ensayo directamente en inglés en este espacio de trabajo.");
   }
 
   async function handleArchivoPDFChange(e) {
@@ -1473,6 +1470,7 @@ export default function EstudiantePage() {
                     if (errorEnvio) setErrorEnvio("");
                   }}
                   onPaste={handlePasteBlock}
+                  onDrop={handlePasteBlock}
                   placeholder="Type your essay here in English (Introduction, Body Paragraphs, Conclusion)..."
                   style={{
                     fontFamily: "inherit",
