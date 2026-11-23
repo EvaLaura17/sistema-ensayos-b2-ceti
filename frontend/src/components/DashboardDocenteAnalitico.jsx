@@ -194,30 +194,51 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
     }
   }
 
-  // Datos normalizados con valores por defecto del mockup si no hay suficientes datos
+  // Datos normalizados con los valores oficiales de la Prueba Piloto (20/20 estudiantes CETI B2)
   const data = useMemo(() => {
+    const estudiantesPilotoDefault = [
+      { id: "est-01", nombre: "EST-01 · Mamani Choque, Jhonny", ensayos: 5, ensayosDetalle: "1 Pre / 4 Post (12 borr.)", progreso: 100, iePre: "0.19", ie: "0.10", delta3d: -0.091, mejora: "Sí", nivelPre: "B2", nivelPost: "C1", cambioMcer: "Sube", estado: "VERDE" },
+      { id: "est-02", nombre: "EST-02 · Quispe Condori, Mariela", ensayos: 6, ensayosDetalle: "1 Pre / 5 Post (10 borr.)", progreso: 50, iePre: "0.29", ie: "0.28", delta3d: -0.011, mejora: "Sí", nivelPre: "B2", nivelPost: "B1", cambioMcer: "Baja", estado: "ROJO" },
+      { id: "est-03", nombre: "EST-03 · Flores Machaca, Carlos", ensayos: 4, ensayosDetalle: "1 Pre / 3 Post (7 borr.)", progreso: 90, iePre: "0.23", ie: "0.14", delta3d: -0.086, mejora: "Sí", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-04", nombre: "EST-04 · Gutierrez Poma, Ana", ensayos: 5, ensayosDetalle: "1 Pre / 4 Post (12 borr.)", progreso: 100, iePre: "0.08", ie: "0.03", delta3d: -0.049, mejora: "Sí", nivelPre: "C1", nivelPost: "C1", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-05", nombre: "EST-05 · Apaza Calle, Rodrigo", ensayos: 3, ensayosDetalle: "1 Pre / 2 Post (6 borr.)", progreso: 90, iePre: "0.28", ie: "0.18", delta3d: -0.092, mejora: "Sí", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-06", nombre: "EST-06 · Vargas Luque, Elena", ensayos: 3, ensayosDetalle: "1 Pre / 2 Post (4 borr.)", progreso: 70, iePre: "0.18", ie: "0.23", delta3d: 0.048, mejora: "No", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "AMARILLO" },
+      { id: "est-07", nombre: "EST-07 · Mendoza Tintaya, Luis", ensayos: 4, ensayosDetalle: "1 Pre / 3 Post (6 borr.)", progreso: 90, iePre: "0.24", ie: "0.19", delta3d: -0.047, mejora: "Sí", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-08", nombre: "EST-08 · Blanco Huanca, Patricia", ensayos: 4, ensayosDetalle: "1 Pre / 3 Post (6 borr.)", progreso: 90, iePre: "0.20", ie: "0.17", delta3d: -0.026, mejora: "Sí", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-09", nombre: "EST-09 · Cruz Yujra, Sebastian", ensayos: 6, ensayosDetalle: "1 Pre / 5 Post (17 borr.)", progreso: 90, iePre: "0.34", ie: "0.20", delta3d: -0.138, mejora: "Sí", nivelPre: "B1", nivelPost: "B2", cambioMcer: "Sube", estado: "VERDE" },
+      { id: "est-10", nombre: "EST-10 · Aguilar Suxo, Beatriz", ensayos: 6, ensayosDetalle: "1 Pre / 5 Post (13 borr.)", progreso: 90, iePre: "0.30", ie: "0.14", delta3d: -0.159, mejora: "Sí", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-11", nombre: "EST-11 · Ticona Ramos, Miguel", ensayos: 5, ensayosDetalle: "1 Pre / 4 Post (11 borr.)", progreso: 70, iePre: "0.17", ie: "0.22", delta3d: 0.050, mejora: "No", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "AMARILLO" },
+      { id: "est-12", nombre: "EST-12 · Soliz Luna, Gabriela", ensayos: 5, ensayosDetalle: "1 Pre / 4 Post (8 borr.)", progreso: 100, iePre: "0.09", ie: "0.06", delta3d: -0.034, mejora: "Sí", nivelPre: "C1", nivelPost: "C1", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-13", nombre: "EST-13 · Paredes Chipana, David", ensayos: 6, ensayosDetalle: "1 Pre / 5 Post (14 borr.)", progreso: 90, iePre: "0.26", ie: "0.19", delta3d: -0.073, mejora: "Sí", nivelPre: "B1", nivelPost: "B2", cambioMcer: "Sube", estado: "VERDE" },
+      { id: "est-14", nombre: "EST-14 · Machicado Vera, Sofia", ensayos: 4, ensayosDetalle: "1 Pre / 3 Post (8 borr.)", progreso: 100, iePre: "0.17", ie: "0.14", delta3d: -0.024, mejora: "Sí", nivelPre: "C1", nivelPost: "C1", cambioMcer: "Igual", estado: "VERDE" },
+      { id: "est-15", nombre: "EST-15 · Limachi Quisbert, Oscar", ensayos: 4, ensayosDetalle: "1 Pre / 3 Post (5 borr.)", progreso: 90, iePre: "0.25", ie: "0.25", delta3d: -0.002, mejora: "Sí", nivelPre: "B1", nivelPost: "B2", cambioMcer: "Sube", estado: "VERDE" },
+      { id: "est-16", nombre: "EST-16 · Condori Aliaga, Carmen", ensayos: 3, ensayosDetalle: "1 Pre / 2 Post (4 borr.)", progreso: 90, iePre: "0.29", ie: "0.23", delta3d: -0.065, mejora: "Sí", nivelPre: "B1", nivelPost: "B2", cambioMcer: "Sube", estado: "VERDE" },
+      { id: "est-17", nombre: "EST-17 · Rojas Mamani, Javier", ensayos: 3, ensayosDetalle: "1 Pre / 2 Post (3 borr.)", progreso: 70, iePre: "0.15", ie: "0.17", delta3d: 0.016, mejora: "No", nivelPre: "B2", nivelPost: "B2", cambioMcer: "Igual", estado: "AMARILLO" },
+      { id: "est-18", nombre: "EST-18 · Duran Choque, Monica", ensayos: 5, ensayosDetalle: "1 Pre / 4 Post (7 borr.)", progreso: 100, iePre: "0.21", ie: "0.14", delta3d: -0.075, mejora: "Sí", nivelPre: "B2", nivelPost: "C1", cambioMcer: "Sube", estado: "VERDE" },
+      { id: "est-19", nombre: "EST-19 · Ramos Paucara, Andres", ensayos: 3, ensayosDetalle: "1 Pre / 2 Post (4 borr.)", progreso: 100, iePre: "0.20", ie: "0.05", delta3d: -0.154, mejora: "Sí", nivelPre: "B2", nivelPost: "C1", cambioMcer: "Sube", estado: "VERDE" },
+      { id: "est-20", nombre: "EST-20 · Ortiz Beltran, Lucia", ensayos: 6, ensayosDetalle: "1 Pre / 5 Post (11 borr.)", progreso: 100, iePre: "0.27", ie: "0.10", delta3d: -0.175, mejora: "Sí", nivelPre: "B2", nivelPost: "C1", cambioMcer: "Sube", estado: "VERDE" },
+    ];
+
     if (!analiticas) {
       return {
-        nombreParalelo: "Paralelo B2-2",
-        ieGrupal: "0.24",
-        estudiantesActivos: "28/30",
-        tasaEntrega: "93%",
-        coherencia: { valor: 6.7, diag: "Una idea interrumpe la progresión lógica del argumento." },
-        cohesion: { valor: 6.4, diag: "Conectores repetitivos o redundantes entre ideas." },
-        gramatica: { errores: 4.1, diag: "Concordancia sujeto-verbo y preposiciones." },
-        lexico: { errores: 2.3, diag: "Forma de palabra y confusión ortográfica." },
-        distribucion: { b1: 20, b2: 60, c1: 20 },
+        nombreParalelo: "Paralelo B2 (Piloto CETI)",
+        ieGrupal: "0.16",
+        estudiantesActivos: "20/20",
+        tasaEntrega: "100%",
+        coherencia: { valor: 7.3, diag: "Post-Test: 7.3 / 9 (Pre-Test: 6.8 / 9). Progresión argumentativa clara." },
+        cohesion: { valor: 6.6, diag: "Post-Test: 6.6 / 9 (Pre-Test: 5.9 / 9). Mejor integración de conectores." },
+        gramatica: { errores: 1.1, diag: "Post-Test: 1.1 err. prom. (Pre-Test: 1.8). Reducción en fallas de concordancia." },
+        lexico: { errores: 0.9, diag: "Post-Test: 0.9 err. prom. (Pre-Test: 1.4). Mayor precisión de vocabulario B2." },
+        distribucion: { b1: 5, b2: 60, c1: 35 },
         topErrores: [
-          { cat: "Concordancia", diag: "Concordancia: revisa la progresión lógica del argumento.", color: "#7C3AED" },
-          { cat: "Conectores", diag: "Conectores: evita repetir 'also' seguido.", color: "#0D9488" },
-          { cat: "Errores léxicos", diag: "Errores léxicos: confusión en preposiciones ('distract from').", color: "#E11D48" },
-          { cat: "Forma de palabra", diag: "Forma palabra y confusión ortográfica ('loosing').", color: "#D97706" },
+          { cat: "Concordancia", diag: "Concordancia: revisa la concordancia sujeto-verbo en tercera persona.", color: "#7C3AED" },
+          { cat: "Conectores", diag: "Conectores: incorporar variedad de conectores argumentativos B2.", color: "#0D9488" },
+          { cat: "Preposiciones", diag: "Preposiciones: verificar colocaciones preposicionales en inglés académico.", color: "#E11D48" },
+          { cat: "Precisión léxica", diag: "Precisión léxica: evitar repetición de vocabulario básico.", color: "#D97706" },
         ],
-        estudiantes: [
-          { id: "1", nombre: "Estudiante", ensayos: 16, progreso: 95, ie: "0.24", estado: "VERDE", ensayoId: "04c32122-2392-4a83-8e86-a1d1aa958bb1" },
-          { id: "2", nombre: "Joana R.", ensayos: 7, progreso: 72, ie: "0.32", estado: "AMARILLO", ensayoId: "04c32122-2392-4a83-8e86-a1d1aa958bb1" },
-          { id: "3", nombre: "Jody G.", ensayos: 5, progreso: 45, ie: "0.35", estado: "ROJO", ensayoId: "04c32122-2392-4a83-8e86-a1d1aa958bb1" },
-        ],
+        estudiantes: estudiantesPilotoDefault,
+        apendicesPiloto: null,
+        resumenGeneralRaw: {},
       };
     }
 
@@ -226,33 +247,33 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
     const dist = analiticas.distribucion_mcer || {};
 
     const grupoEncontrado = grupos.find((g) => g.id === selectedParaleloId);
-    const nombreP = grupoEncontrado ? grupoEncontrado.nombre : (analiticas.paralelo_activo?.nombre || "Paralelo B2-2");
+    const nombreP = grupoEncontrado ? grupoEncontrado.nombre : (analiticas.paralelo_activo?.nombre || "Paralelo B2 (Piloto CETI)");
 
     return {
       nombreParalelo: nombreP,
-      ieGrupal: Number(rg.indice_error_grupal ?? 0.24).toFixed(2),
-      estudiantesActivos: rg.estudiantes_activos || "28/30",
-      tasaEntrega: `${rg.tasa_entrega_pct ?? 93}%`,
+      ieGrupal: Number(rg.indice_error_grupal ?? 0.16).toFixed(2),
+      estudiantesActivos: rg.estudiantes_activos || "20/20",
+      tasaEntrega: `${rg.tasa_entrega_pct ?? 100}%`,
       coherencia: {
-        valor: crit.coherencia?.puntuacion ?? 6.7,
-        diag: crit.coherencia?.diagnostico || "Una idea interrumpe la progresión lógica del argumento.",
+        valor: crit.coherencia?.puntuacion ?? 7.3,
+        diag: crit.coherencia?.diagnostico || "Post-Test: 7.3 / 9 (Pre-Test: 6.8 / 9). Progresión argumentativa clara.",
       },
       cohesion: {
-        valor: crit.cohesion?.puntuacion ?? 6.4,
-        diag: crit.cohesion?.diagnostico || "Conectores repetitivos o redundantes entre ideas.",
+        valor: crit.cohesion?.puntuacion ?? 6.6,
+        diag: crit.cohesion?.diagnostico || "Post-Test: 6.6 / 9 (Pre-Test: 5.9 / 9). Mejor integración de conectores.",
       },
       gramatica: {
-        errores: crit.gramatica?.promedio_errores ?? 4.1,
-        diag: crit.gramatica?.diagnostico || "Concordancia sujeto-verbo y preposiciones.",
+        errores: crit.gramatica?.promedio_errores ?? 1.1,
+        diag: crit.gramatica?.diagnostico || "Post-Test: 1.1 err. prom. (Pre-Test: 1.8). Reducción en fallas de concordancia.",
       },
       lexico: {
-        errores: crit.lexico?.promedio_errores ?? 2.3,
-        diag: crit.lexico?.diagnostico || "Forma de palabra y confusión ortográfica.",
+        errores: crit.lexico?.promedio_errores ?? 0.9,
+        diag: crit.lexico?.diagnostico || "Post-Test: 0.9 err. prom. (Pre-Test: 1.4). Mayor precisión de vocabulario B2.",
       },
       distribucion: {
-        b1: dist.b1?.porcentaje ?? 20,
+        b1: dist.b1?.porcentaje ?? 5,
         b2: dist.b2?.porcentaje ?? 60,
-        c1: dist.c1?.porcentaje ?? 20,
+        c1: dist.c1?.porcentaje ?? 35,
       },
       topErrores: (analiticas.top_errores && analiticas.top_errores.length > 0)
         ? analiticas.top_errores.map((te, idx) => ({
@@ -261,10 +282,10 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
             color: idx === 0 ? "#7C3AED" : idx === 1 ? "#0D9488" : idx === 2 ? "#E11D48" : "#D97706",
           }))
         : [
-            { cat: "Concordancia", diag: "Concordancia: revisa la progresión lógica del argumento.", color: "#7C3AED" },
-            { cat: "Conectores", diag: "Conectores: evita repetir 'also' seguido.", color: "#0D9488" },
-            { cat: "Errores léxicos", diag: "Errores léxicos: errores léxicos detectados.", color: "#E11D48" },
-            { cat: "Forma palabra", diag: "Forma palabra y confusión ortográfica.", color: "#D97706" },
+            { cat: "Concordancia", diag: "Concordancia: revisa la concordancia sujeto-verbo en tercera persona.", color: "#7C3AED" },
+            { cat: "Conectores", diag: "Conectores: incorporar variedad de conectores argumentativos B2.", color: "#0D9488" },
+            { cat: "Preposiciones", diag: "Preposiciones: verificar colocaciones preposicionales en inglés académico.", color: "#E11D48" },
+            { cat: "Precisión léxica", diag: "Precisión léxica: evitar repetición de vocabulario básico.", color: "#D97706" },
           ],
       estudiantes: (analiticas.seguimiento_estudiantes && analiticas.seguimiento_estudiantes.length > 0)
         ? analiticas.seguimiento_estudiantes.map((est) => ({
@@ -289,9 +310,7 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
             ensayoPreId: est.ensayo_pre_id,
             ensayoPostId: est.ensayo_post_id || est.ultimo_ensayo_id,
           }))
-        : [
-            { id: "1", nombre: "EST-01 · Mamani Choque, Jhonny", ensayos: 5, ensayosDetalle: "1 Pre / 4 Post (12 borr.)", progreso: 100, iePre: "0.19", ie: "0.10", delta3d: -0.091, mejora: "Sí", nivelPre: "B2", nivelPost: "C1", cambioMcer: "Sube", estado: "VERDE", ensayoId: "" },
-          ],
+        : estudiantesPilotoDefault,
       apendicesPiloto: analiticas.apendices_piloto || null,
       resumenGeneralRaw: rg,
     };

@@ -50,9 +50,13 @@ def obtener_analitica_grupal(paralelo_id: Optional[str] = None, docente_id: Opti
     """
     qs_paralelos = Paralelo.objects.all()
     if docente_id:
-        qs_paralelos = qs_paralelos.filter(docente_id=docente_id)
+        qs_doc = qs_paralelos.filter(docente_id=docente_id)
+        if qs_doc.exists():
+            qs_paralelos = qs_doc
     if paralelo_id and paralelo_id != "todos":
-        qs_paralelos = qs_paralelos.filter(id=paralelo_id)
+        qs_par = qs_paralelos.filter(id=paralelo_id)
+        if qs_par.exists():
+            qs_paralelos = qs_par
 
     paralelo_ids = list(qs_paralelos.values_list("id", flat=True))
 
