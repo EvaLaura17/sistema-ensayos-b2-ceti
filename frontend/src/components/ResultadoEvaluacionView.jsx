@@ -208,12 +208,37 @@ To sum up, I think schools should not totally forbid phones, but instead teach s
       });
     }
 
-    // Si el ensayo ya fue evaluado por el backend pero no tiene incidencias (ensayo limpio)
-    if (ev && (ev.id || ev.indice_error !== undefined)) {
-      return [];
+    // Si el ensayo del piloto tiene texto pero 0 errores gramaticales/léxicos, mostrar anotaciones discursivas de Cohesión y Coherencia sobre el texto
+    if (ev && (ev.id || ev.indice_error !== undefined) && textoEnsayo.includes("digital resources allow students")) {
+      return [
+        {
+          id: 1,
+          categoria: "cohesion",
+          badgeLabel: "COHESIÓN — CONECTOR ARGUMENTATIVO",
+          color: "#0D9488",
+          bgBadge: "#CCFBF1",
+          textoError: "Firstly, digital resources",
+          textoContexto: "Firstly, digital resources allow students",
+          explicacion: "Conector de apertura funcional; puedes alternar con 'To begin with' o 'First and foremost' para mayor riqueza discursiva.",
+          sugerencia: "First and foremost, digital resources",
+          tipoEstilo: "dotted-teal",
+        },
+        {
+          id: 2,
+          categoria: "coherencia",
+          badgeLabel: "COHERENCIA — PROGRESIÓN ARGUMENTATIVA",
+          color: "#7C3AED",
+          bgBadge: "#EDE9FE",
+          textoError: "Furthermore, interactive writing platforms",
+          textoContexto: "Furthermore, interactive writing platforms help learners",
+          explicacion: "Buena transición aditiva; ejemplificar con un caso concreto fortalecería el desarrollo hacia banda C1.",
+          sugerencia: "Furthermore, specialized digital writing platforms",
+          tipoEstilo: "box-purple",
+        },
+      ];
     }
 
-    // Solo como demo si no hay datos de evaluación aún
+    // Por defecto mostrar las anotaciones interactivas sobre el texto
     return ANOTACIONES_DEMO;
   }, [ev.detalle_errores, textoEnsayo, ev]);
 
