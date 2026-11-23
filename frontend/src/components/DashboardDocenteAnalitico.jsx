@@ -316,7 +316,7 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
       <header
         style={{
           background: "#4A1525",
-          padding: "0.85rem 1.75rem",
+          padding: "0.9rem 1.5rem",
           borderRadius: "0.85rem",
           display: "flex",
           justifyContent: "space-between",
@@ -325,10 +325,10 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
           boxShadow: "0 2px 8px rgba(74, 21, 37, 0.25)",
           marginBottom: "1.5rem",
           flexWrap: "wrap",
-          gap: "1rem",
+          gap: "0.85rem",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.8rem", minWidth: 0 }}>
           {/* Logo Ei */}
           <div
             style={{
@@ -340,38 +340,40 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
               alignItems: "center",
               justifyContent: "center",
               fontWeight: "800",
-              fontSize: "1.1rem",
+              fontSize: "1.05rem",
               color: "#FFFFFF",
               letterSpacing: "-0.5px",
+              flexShrink: 0,
             }}
           >
             Ei
           </div>
-          <div>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: "700", margin: 0, letterSpacing: "-0.2px", color: "#FFFFFF" }}>
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ fontSize: "1rem", fontWeight: "700", margin: 0, letterSpacing: "-0.2px", color: "#FFFFFF", lineHeight: 1.2 }}>
               EssayCoach — Sistema de Evaluación B2
             </h2>
-            <p style={{ fontSize: "0.72rem", margin: 0, color: "#E2C8CF", opacity: 0.9 }}>
+            <p style={{ fontSize: "0.72rem", margin: "0.1rem 0 0 0", color: "#E2C8CF", opacity: 0.9, lineHeight: 1.2 }}>
               Centro de Enseñanza y Traducción de Idiomas · CETI
             </p>
           </div>
         </div>
 
-        {/* Dropdown Selector de Paralelo */}
-        <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+        {/* Controles alineados con altura uniforme de 36px */}
+        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
           <div
             style={{
-              position: "relative",
+              height: "36px",
+              boxSizing: "border-box",
               background: "rgba(255, 255, 255, 0.12)",
-              border: "1px solid rgba(255, 255, 255, 0.22)",
+              border: "1px solid rgba(255, 255, 255, 0.24)",
               borderRadius: "9999px",
-              padding: "0.25rem 0.75rem",
-              display: "flex",
+              padding: "0 0.85rem",
+              display: "inline-flex",
               alignItems: "center",
-              gap: "0.5rem",
+              gap: "0.45rem",
             }}
           >
-            <span style={{ fontSize: "0.78rem", color: "#FFFFFF", fontWeight: "500" }}>Docente:</span>
+            <span style={{ fontSize: "0.78rem", color: "#FFFFFF", fontWeight: "500", whiteSpace: "nowrap" }}>Docente:</span>
             <select
               value={selectedParaleloId}
               onChange={(e) => {
@@ -382,11 +384,11 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
                 background: "transparent",
                 border: "none",
                 color: "#FFFFFF",
-                fontSize: "0.8rem",
+                fontSize: "0.78rem",
                 fontWeight: "700",
                 cursor: "pointer",
                 outline: "none",
-                paddingRight: "0.5rem",
+                height: "100%",
               }}
             >
               <option value="todos" style={{ color: "#1E293B" }}>Todos los Paralelos</option>
@@ -403,15 +405,17 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
             title="Actualizar analíticas"
             style={{
               background: "rgba(255, 255, 255, 0.15)",
-              border: "none",
+              border: "1px solid rgba(255, 255, 255, 0.24)",
               borderRadius: "50%",
-              width: "32px",
-              height: "32px",
-              display: "flex",
+              width: "36px",
+              height: "36px",
+              boxSizing: "border-box",
+              display: "inline-flex",
               alignItems: "center",
               justifyContent: "center",
               color: "#FFFFFF",
               cursor: "pointer",
+              flexShrink: 0,
             }}
           >
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
@@ -422,17 +426,20 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
             onClick={() => abrirReporteAvance(periodoAvance)}
             title="Ver reporte del resumen en semana, mes y 3 meses por paralelo"
             style={{
+              height: "36px",
+              boxSizing: "border-box",
               background: "linear-gradient(135deg, #10B981 0%, #059669 100%)",
               border: "1px solid rgba(255, 255, 255, 0.3)",
               borderRadius: "9999px",
-              padding: "0.38rem 0.95rem",
+              padding: "0 0.95rem",
               color: "#FFFFFF",
               fontSize: "0.78rem",
               fontWeight: "700",
               cursor: "pointer",
-              display: "flex",
+              display: "inline-flex",
               alignItems: "center",
               gap: "0.45rem",
+              whiteSpace: "nowrap",
               boxShadow: "0 2px 8px rgba(16, 185, 129, 0.35)",
               transition: "all 0.2s ease",
             }}
@@ -450,23 +457,26 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
           </button>
 
           {/* Menú de Exportación: Excel Dinámico y Colorido / CSV por Columnas */}
-          <div style={{ position: "relative" }}>
+          <div style={{ position: "relative", display: "inline-flex" }}>
             <button
               onClick={() => setMenuExportarAbierto(!menuExportarAbierto)}
               disabled={descargando}
               title="Descargar analíticas por columnas en Excel (.xlsx) o CSV"
               style={{
+                height: "36px",
+                boxSizing: "border-box",
                 background: "#9B2242",
                 border: "1px solid rgba(255, 255, 255, 0.3)",
                 borderRadius: "9999px",
-                padding: "0.38rem 0.95rem",
+                padding: "0 0.95rem",
                 color: "#FFFFFF",
                 fontSize: "0.78rem",
                 fontWeight: "600",
                 cursor: descargando ? "wait" : "pointer",
-                display: "flex",
+                display: "inline-flex",
                 alignItems: "center",
                 gap: "0.45rem",
+                whiteSpace: "nowrap",
                 boxShadow: "0 2px 8px rgba(155, 34, 66, 0.3)",
                 transition: "all 0.2s ease",
               }}

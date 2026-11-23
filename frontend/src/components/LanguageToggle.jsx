@@ -11,9 +11,11 @@ export default function LanguageToggle() {
       style={{
         display: "inline-flex",
         alignItems: "center",
+        height: "36px",
+        boxSizing: "border-box",
         background: "#F1F5F9",
         borderRadius: "9999px",
-        padding: "3px",
+        padding: "3px 4px",
         border: "1.5px solid #CBD5E1",
         boxShadow: "inset 0 1px 2px rgba(0, 0, 0, 0.06)",
         userSelect: "none"
