@@ -222,15 +222,16 @@ class ParaleloViewSet(viewsets.ModelViewSet):
     def gestionar_estudiantes(self, request, pk=None):
         paralelo = self.get_object()
 
-        # GET: Listar estudiantes inscritos en el paralelo leyendo la columna 'ci' directamente
+        # GET: Listar estudiantes inscritos en el paralelo leyendo la columna 'ci' y código anónimo directamente
         if request.method == 'GET':
             with connection.cursor() as cursor:
                 cursor.execute("""
-                    SELECT u.id, u.nombre, u.apellido, u.email, u.activo, ep.fecha_inscripcion, u.ci
+                    SELECT u.id, u.nombre, u.apellido, u.email, u.activo, ep.fecha_inscripcion, u.ci, ca.codigo
                     FROM estudiantes_paralelos ep
                     JOIN usuarios u ON ep.estudiante_id = u.id
+                    LEFT JOIN codigos_anonimos_estudiantes ca ON ca.estudiante_id = u.id
                     WHERE ep.paralelo_id = %s
-                    ORDER BY u.apellido, u.nombre;
+                    ORDER BY COALESCE(ca.codigo, u.apellido), u.apellido, u.nombre;
                 """, [str(paralelo.id)])
                 rows = cursor.fetchall()
                 data = []
@@ -238,10 +239,12 @@ class ParaleloViewSet(viewsets.ModelViewSet):
                     nombre_val = r[1] or ''
                     email_val = r[3] or ''
                     ci_val = r[6]
-                    user_login = generar_username_estudiante(nombre_val, ci_val) if (nombre_val and ci_val is not None) else (email_val.split('@')[0] if email_val else '')
+                    codigo_val = r[7] or ''
+                    user_login = generar_username_estudiante(nombre_val, ci_val) if (nombre_val and ci_val is not None) else (codigo_val or (email_val.split('@')[0] if email_val else ''))
                     
                     data.append({
                         'id': str(r[0]),
+                        'codigo': codigo_val,
                         'nombre': nombre_val,
                         'apellido': r[2] or '',
                         'email': email_val,

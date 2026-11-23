@@ -32,9 +32,10 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
   const [ensayoAInspeccionar, setEnsayoAInspeccionar] = useState(null);
   const [cargandoEnsayo, setCargandoEnsayo] = useState(false);
 
-  // Estados para el Reporte de Avance Temporal (Semana / Mes / 3 Meses)
+  // Estados para el Reporte de Avance Temporal (Semana / Mes / 3 Meses) y Apéndices del Piloto
   const [showModalAvance, setShowModalAvance] = useState(false);
   const [periodoAvance, setPeriodoAvance] = useState("mes"); // "semana" | "mes" | "trimestre"
+  const [vistaApendiceModal, setVistaApendiceModal] = useState("consolidado"); // "consolidado" | "ap_f" | "ap_i" | "ap_j" | "ap_k" | "ap_l" | "ap_m"
   const [datosAvance, setDatosAvance] = useState(null);
   const [cargandoAvance, setCargandoAvance] = useState(false);
   const [filtroTextoEstudiante, setFiltroTextoEstudiante] = useState("");
@@ -268,18 +269,31 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
       estudiantes: (analiticas.seguimiento_estudiantes && analiticas.seguimiento_estudiantes.length > 0)
         ? analiticas.seguimiento_estudiantes.map((est) => ({
             id: est.id,
-            nombre: est.nombre_completo || est.nombre || "Estudiante",
+            codigo: est.codigo || "",
+            nombre: est.nombre_con_codigo || est.nombre_completo || est.nombre || "Estudiante",
+            nombreSolo: est.nombre_completo || est.nombre || "Estudiante",
             ensayos: est.total_ensayos || 1,
+            ensayosDetalle: est.ensayos_post
+              ? `${est.ensayos_pre || 1} Pre / ${est.ensayos_post} Post (${est.borradores_post || 0} borr.)`
+              : `${est.total_ensayos || 1}`,
             progreso: est.progreso_pct ?? (est.ultimo_ie ? Math.max(20, Math.round((1 - est.ultimo_ie) * 100)) : 50),
-            ie: est.ultimo_ie ? Number(est.ultimo_ie).toFixed(2) : "0.24",
+            iePre: est.ie_pre !== undefined && est.ie_pre !== null ? Number(est.ie_pre).toFixed(2) : "0.22",
+            ie: est.ultimo_ie !== undefined && est.ultimo_ie !== null ? Number(est.ultimo_ie).toFixed(2) : "0.16",
+            delta3d: est.delta_ie_3dec !== undefined && est.delta_ie_3dec !== null ? Number(est.delta_ie_3dec) : 0,
+            mejora: est.mejora_ie || "Sí",
+            nivelPre: est.nivel_pre || "B2",
+            nivelPost: est.nivel_mcer || "B2",
+            cambioMcer: est.cambio_mcer || "Igual",
             estado: est.estado_semaforo || (est.ultimo_ie && est.ultimo_ie <= 0.25 ? "VERDE" : est.ultimo_ie <= 0.35 ? "AMARILLO" : "ROJO"),
-            ensayoId: est.ultimo_ensayo_id || "04c32122-2392-4a83-8e86-a1d1aa958bb1",
+            ensayoId: est.ultimo_ensayo_id || est.ensayo_post_id || est.ensayo_pre_id,
+            ensayoPreId: est.ensayo_pre_id,
+            ensayoPostId: est.ensayo_post_id || est.ultimo_ensayo_id,
           }))
         : [
-            { id: "1", nombre: "Estudiante", ensayos: 16, progreso: 95, ie: "0.24", estado: "VERDE", ensayoId: "04c32122-2392-4a83-8e86-a1d1aa958bb1" },
-            { id: "2", nombre: "Joana R.", ensayos: 7, progreso: 72, ie: "0.32", estado: "AMARILLO", ensayoId: "04c32122-2392-4a83-8e86-a1d1aa958bb1" },
-            { id: "3", nombre: "Jody G.", ensayos: 5, progreso: 45, ie: "0.35", estado: "ROJO", ensayoId: "04c32122-2392-4a83-8e86-a1d1aa958bb1" },
+            { id: "1", nombre: "EST-01 · Mamani Choque, Jhonny", ensayos: 5, ensayosDetalle: "1 Pre / 4 Post (12 borr.)", progreso: 100, iePre: "0.19", ie: "0.10", delta3d: -0.091, mejora: "Sí", nivelPre: "B2", nivelPost: "C1", cambioMcer: "Sube", estado: "VERDE", ensayoId: "" },
           ],
+      apendicesPiloto: analiticas.apendices_piloto || null,
+      resumenGeneralRaw: rg,
     };
   }, [analiticas, grupos, selectedParaleloId]);
 
@@ -974,15 +988,21 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
             {/* Etiquetas inferiores */}
             <div style={{ display: "flex", justifyContent: "space-between", padding: "0 0.5rem" }}>
               <div style={{ textAlign: "center" }}>
-                <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "#D97706" }}>B1</span>
+                <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "#D97706" }}>B1 ({data.distribucion.b1}%)</span>
               </div>
               <div style={{ textAlign: "center" }}>
-                <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "#0D9488" }}>B2</span>
+                <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "#0D9488" }}>B2 ({data.distribucion.b2}%)</span>
               </div>
               <div style={{ textAlign: "center" }}>
-                <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "#7C3AED" }}>C1</span>
+                <span style={{ fontSize: "0.85rem", fontWeight: "800", color: "#7C3AED" }}>C1 ({data.distribucion.c1}%)</span>
               </div>
             </div>
+            {data.apendicesPiloto?.apendice_m?.resumen && (
+              <div style={{ marginTop: "0.85rem", padding: "0.6rem 0.75rem", background: "#FAF5F7", borderRadius: "0.55rem", fontSize: "0.75rem", color: "#4A1525", lineHeight: 1.45 }}>
+                <strong>Evolución Pre → Post (Apéndice M):</strong><br />
+                Grupo pasa de <strong>{data.apendicesPiloto.apendice_m.resumen.distribucion_pre}</strong> a <strong>{data.apendicesPiloto.apendice_m.resumen.distribucion_post}</strong> en B1/B2/C1 ({data.apendicesPiloto.apendice_m.resumen.suben} suben, {data.apendicesPiloto.apendice_m.resumen.igual} se mantienen, {data.apendicesPiloto.apendice_m.resumen.bajan} baja).
+              </div>
+            )}
           </div>
         </div>
 
@@ -1035,79 +1055,88 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
             Seguimiento de Estudiantes
           </h3>
 
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+          <div style={{ overflowX: "auto", maxHeight: "360px", overflowY: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.78rem" }}>
               <thead>
-                <tr style={{ borderBottom: "1.5px solid #F1F5F9", textAlign: "left", color: "#64748B" }}>
+                <tr style={{ borderBottom: "1.5px solid #F1F5F9", textAlign: "left", color: "#64748B", position: "sticky", top: 0, background: "#FFFFFF", zIndex: 1 }}>
                   <th style={{ paddingBottom: "0.65rem", fontWeight: "700" }}>Estudiante</th>
-                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700" }}>Ensayos</th>
-                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700" }}>Progreso</th>
-                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700" }}>Índice de Error</th>
-                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700", textAlign: "center" }}>Estado</th>
-                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700", textAlign: "right" }}>Acción</th>
+                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700" }}>Actividad (Pre/Post)</th>
+                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700", textAlign: "center" }}>IE Pre → Post</th>
+                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700", textAlign: "center" }}>Variación</th>
+                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700", textAlign: "center" }}>MCER</th>
+                  <th style={{ paddingBottom: "0.65rem", fontWeight: "700", textAlign: "right" }}>Inspeccionar</th>
                 </tr>
               </thead>
               <tbody>
                 {data.estudiantes.map((est) => (
                   <tr key={est.id} style={{ borderBottom: "1px solid #F8FAFC" }}>
-                    <td style={{ padding: "0.65rem 0", fontWeight: "700", color: "#1E293B" }}>
+                    <td style={{ padding: "0.55rem 0.35rem 0.55rem 0", fontWeight: "700", color: "#1E293B" }}>
                       {est.nombre}
                     </td>
-                    <td style={{ padding: "0.65rem 0", color: "#64748B" }}>
-                      {est.ensayos}
+                    <td style={{ padding: "0.55rem 0.35rem", color: "#64748B", fontSize: "0.74rem" }}>
+                      {est.ensayosDetalle || est.ensayos}
                     </td>
-                    <td style={{ padding: "0.65rem 0", minWidth: "90px" }}>
-                      <div style={{ height: "6px", width: "80px", background: "#E2E8F0", borderRadius: "9999px", overflow: "hidden" }}>
-                        <div
+                    <td style={{ padding: "0.55rem 0.35rem", textAlign: "center", fontWeight: "700", color: "#1E293B" }}>
+                      {est.iePre ? `${est.iePre} → ` : ""}<span style={{ color: "#7A1A33", fontWeight: "800" }}>{est.ie}</span>
+                    </td>
+                    <td style={{ padding: "0.55rem 0.35rem", textAlign: "center" }}>
+                      {est.delta3d !== undefined && (
+                        <span
                           style={{
-                            height: "100%",
-                            width: `${est.progreso}%`,
-                            background: "#0D9488",
+                            background: est.delta3d < 0 ? "#D1FAE5" : "#FEE2E2",
+                            color: est.delta3d < 0 ? "#065F46" : "#991B1B",
+                            padding: "0.15rem 0.45rem",
                             borderRadius: "9999px",
+                            fontSize: "0.72rem",
+                            fontWeight: "800",
                           }}
-                        />
-                      </div>
+                        >
+                          {est.delta3d > 0 ? `+${est.delta3d.toFixed(3)}` : est.delta3d.toFixed(3)}
+                        </span>
+                      )}
                     </td>
-                    <td style={{ padding: "0.65rem 0", fontWeight: "700", color: "#1E293B" }}>
-                      {est.ie}
+                    <td style={{ padding: "0.55rem 0.35rem", textAlign: "center" }}>
+                      <span style={{ fontSize: "0.73rem", fontWeight: "800", color: "#334155" }}>
+                        {est.nivelPre ? `${est.nivelPre}→` : ""}<strong>{est.nivelPost || "B2"}</strong>
+                      </span>
                     </td>
-                    <td style={{ padding: "0.65rem 0", textAlign: "center" }}>
-                      <span
-                        style={{
-                          display: "inline-block",
-                          width: "9px",
-                          height: "9px",
-                          borderRadius: "50%",
-                          background: est.estado === "VERDE" ? "#10B981" : est.estado === "AMARILLO" ? "#F59E0B" : "#EF4444",
-                        }}
-                        title={est.estado === "VERDE" ? "En Meta B2/C1" : est.estado === "AMARILLO" ? "B2 Inicial" : "Requiere Refuerzo"}
-                      />
-                    </td>
-                    <td style={{ padding: "0.65rem 0", textAlign: "right" }}>
+                    <td style={{ padding: "0.55rem 0", textAlign: "right", whiteSpace: "nowrap" }}>
+                      {est.ensayoPreId && (
+                        <button
+                          onClick={() => handleInspeccionarEnsayo(est.ensayoPreId)}
+                          disabled={cargandoEnsayo}
+                          style={{
+                            background: "#F8FAFC",
+                            border: "1px solid #CBD5E1",
+                            borderRadius: "0.4rem",
+                            padding: "0.25rem 0.5rem",
+                            fontSize: "0.72rem",
+                            fontWeight: "700",
+                            color: "#475569",
+                            cursor: "pointer",
+                            marginRight: "0.3rem",
+                          }}
+                          title="Ver Pre-Test (Apéndice J)"
+                        >
+                          Pre
+                        </button>
+                      )}
                       <button
-                        onClick={() => handleInspeccionarEnsayo(est.ensayoId)}
+                        onClick={() => handleInspeccionarEnsayo(est.ensayoPostId || est.ensayoId)}
                         disabled={cargandoEnsayo}
                         style={{
                           background: "#FFFFFF",
                           border: "1px solid #CBD5E1",
-                          borderRadius: "0.45rem",
-                          padding: "0.3rem 0.65rem",
-                          fontSize: "0.75rem",
+                          borderRadius: "0.4rem",
+                          padding: "0.25rem 0.55rem",
+                          fontSize: "0.72rem",
                           fontWeight: "700",
                           color: "#4A1525",
                           cursor: "pointer",
-                          transition: "all 0.15s ease",
                         }}
-                        onMouseOver={(e) => {
-                          e.currentTarget.style.background = "#4A1525";
-                          e.currentTarget.style.color = "#FFFFFF";
-                        }}
-                        onMouseOut={(e) => {
-                          e.currentTarget.style.background = "#FFFFFF";
-                          e.currentTarget.style.color = "#4A1525";
-                        }}
+                        title="Ver Post-Test (Apéndice K)"
                       >
-                        Inspeccionar Ensayo
+                        Post
                       </button>
                     </td>
                   </tr>
@@ -1346,8 +1375,8 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
                         </div>
                         <div style={{ fontSize: "0.72rem", color: datosAvance.resumen_avance.delta_ie_grupal < 0 ? "#10B981" : "#EF4444", fontWeight: "700", marginTop: "0.25rem" }}>
                           {datosAvance.resumen_avance.delta_ie_grupal < 0
-                            ? `Reducción de ${Math.abs(datosAvance.resumen_avance.delta_ie_grupal).toFixed(2)} errores (Mejora)`
-                            : `Aumento de ${datosAvance.resumen_avance.delta_ie_grupal.toFixed(2)}`}
+                            ? `Reducción de ${Math.abs(datosAvance.resumen_avance.delta_ie_grupal).toFixed(3)} en IE (Mejora)`
+                            : `Aumento de ${datosAvance.resumen_avance.delta_ie_grupal.toFixed(3)}`}
                         </div>
                       </div>
 
@@ -1408,38 +1437,408 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
                         </span>
                       </div>
 
-                      <div style={{ display: "flex", alignItems: "flex-end", gap: "1rem", height: "110px", padding: "0.5rem 0" }}>
-                        {datosAvance.cronologia_avance.map((pto, idx) => {
-                          const alturaPct = Math.max(25, Math.min(100, Math.round((1 - pto.ie_promedio) * 100)));
-                          return (
-                            <div key={idx} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: "0.35rem" }}>
-                              <span style={{ fontSize: "0.68rem", fontWeight: "700", color: "#7A1A33" }}>
-                                IE {pto.ie_promedio}
-                              </span>
-                              <div
-                                style={{
-                                  width: "100%",
-                                  maxWidth: "48px",
-                                  height: `${alturaPct}%`,
-                                  background: idx === datosAvance.cronologia_avance.length - 1
-                                    ? "linear-gradient(180deg, #10B981 0%, #059669 100%)"
-                                    : "linear-gradient(180deg, #9B2242 0%, #7A1A33 100%)",
-                                  borderRadius: "0.35rem",
-                                  transition: "all 0.3s ease",
-                                  boxShadow: "0 2px 5px rgba(0,0,0,0.08)",
-                                }}
+                      {(() => {
+                        const puntos = datosAvance.cronologia_avance;
+                        const n = puntos.length;
+                        const valores = puntos.map((p) => Number(p.ie_promedio) || 0.2);
+                        const minVal = Math.max(0, Math.min(...valores) - 0.04);
+                        const maxVal = Math.min(1, Math.max(...valores) + 0.04);
+                        const rango = Math.max(0.05, maxVal - minVal);
+
+                        const svgW = 760;
+                        const svgH = 165;
+                        const padL = 58;
+                        const padR = 48;
+                        const padT = 30;
+                        const padB = 38;
+                        const plotW = svgW - padL - padR;
+                        const plotH = svgH - padT - padB;
+
+                        const coords = puntos.map((p, i) => {
+                          const val = Number(p.ie_promedio) || 0.2;
+                          const x = n > 1 ? padL + (i / (n - 1)) * plotW : padL + plotW / 2;
+                          // Mayor IE = más arriba, menor IE = más abajo (muestra visualmente la curva de reducción de errores)
+                          const y = padT + ((maxVal - val) / rango) * plotH;
+                          return { x, y, val, label: p.label, entregas: p.entregas };
+                        });
+
+                        const polylinePoints = coords.map((c) => `${c.x},${c.y}`).join(" ");
+                        const areaPoints = `${coords[0].x},${padT + plotH} ${polylinePoints} ${coords[coords.length - 1].x},${padT + plotH}`;
+                        const guiasY = [0, 0.5, 1].map((t) => ({
+                          y: padT + t * plotH,
+                          val: (maxVal - t * rango).toFixed(2),
+                        }));
+
+                        return (
+                          <div style={{ width: "100%", overflowX: "auto" }}>
+                            <svg
+                              viewBox={`0 0 ${svgW} ${svgH}`}
+                              style={{ width: "100%", height: "175px", display: "block", overflow: "visible" }}
+                            >
+                              <defs>
+                                <linearGradient id="gradCurvaIE" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="0%" stopColor="#9B2242" stopOpacity="0.28" />
+                                  <stop offset="100%" stopColor="#10B981" stopOpacity="0.04" />
+                                </linearGradient>
+                                <linearGradient id="gradLineaIE" x1="0" y1="0" x2="1" y2="0">
+                                  <stop offset="0%" stopColor="#9B2242" />
+                                  <stop offset="65%" stopColor="#7A1A33" />
+                                  <stop offset="100%" stopColor="#10B981" />
+                                </linearGradient>
+                              </defs>
+
+                              {/* Líneas guía horizontales */}
+                              {guiasY.map((g, idx) => (
+                                <g key={idx}>
+                                  <line
+                                    x1={padL}
+                                    y1={g.y}
+                                    x2={svgW - padR}
+                                    y2={g.y}
+                                    stroke="#F1E8EC"
+                                    strokeDasharray="4 4"
+                                    strokeWidth="1"
+                                  />
+                                  <text
+                                    x={padL - 10}
+                                    y={g.y + 4}
+                                    textAnchor="end"
+                                    fontSize="10"
+                                    fontWeight="600"
+                                    fill="#9CA3AF"
+                                  >
+                                    {g.val}
+                                  </text>
+                                </g>
+                              ))}
+
+                              {/* Área sombreada bajo la curva */}
+                              <polygon points={areaPoints} fill="url(#gradCurvaIE)" />
+
+                              {/* Barras verticales sutiles de referencia en cada hito */}
+                              {coords.map((c, idx) => (
+                                <line
+                                  key={`v-${idx}`}
+                                  x1={c.x}
+                                  y1={c.y}
+                                  x2={c.x}
+                                  y2={padT + plotH}
+                                  stroke={idx === coords.length - 1 ? "#10B981" : "#9B2242"}
+                                  strokeOpacity="0.25"
+                                  strokeWidth="2"
+                                  strokeDasharray="2 2"
+                                />
+                              ))}
+
+                              {/* Línea principal de la curva */}
+                              <polyline
+                                fill="none"
+                                stroke="url(#gradLineaIE)"
+                                strokeWidth="3.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                points={polylinePoints}
                               />
-                              <span style={{ fontSize: "0.65rem", color: "#6B7280", fontWeight: "600", textAlign: "center" }}>
-                                {pto.label}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
+
+                              {/* Puntos (nodos) y etiquetas de cada medición */}
+                              {coords.map((c, idx) => {
+                                const esUltimo = idx === coords.length - 1;
+                                const colorNodo = esUltimo ? "#10B981" : "#9B2242";
+                                return (
+                                  <g key={`pt-${idx}`}>
+                                    <circle
+                                      cx={c.x}
+                                      cy={c.y}
+                                      r="6"
+                                      fill="#FFFFFF"
+                                      stroke={colorNodo}
+                                      strokeWidth="3.5"
+                                    />
+                                    <rect
+                                      x={c.x - 26}
+                                      y={c.y - 25}
+                                      width="52"
+                                      height="17"
+                                      rx="5"
+                                      fill={esUltimo ? "#ECFDF5" : "#FDF2F4"}
+                                      stroke={esUltimo ? "#A7F3D0" : "#FBCFE8"}
+                                      strokeWidth="1"
+                                    />
+                                    <text
+                                      x={c.x}
+                                      y={c.y - 13}
+                                      textAnchor="middle"
+                                      fontSize="10.5"
+                                      fontWeight="800"
+                                      fill={esUltimo ? "#065F46" : "#7A1A33"}
+                                    >
+                                      IE {c.val.toFixed(2)}
+                                    </text>
+                                    <text
+                                      x={c.x}
+                                      y={padT + plotH + 18}
+                                      textAnchor="middle"
+                                      fontSize="10.5"
+                                      fontWeight="700"
+                                      fill="#4B5563"
+                                    >
+                                      {c.label}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+                            </svg>
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
 
+                  {/* Selector de Tablas de la Prueba Piloto (Apéndices F, I, J, K, L, M) */}
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", background: "#FAF5F7", padding: "0.65rem 0.85rem", borderRadius: "0.85rem", border: "1px solid #EAE2E5" }}>
+                    {[
+                      { id: "consolidado", label: "📊 Matriz Consolidada" },
+                      { id: "ap_f", label: "Apéndice F (Diagnóstico Docente)" },
+                      { id: "ap_i", label: "Apéndice I (Frecuencia y Borradores)" },
+                      { id: "ap_j", label: "Apéndice J (Pre-Test)" },
+                      { id: "ap_k", label: "Apéndice K (Post-Test)" },
+                      { id: "ap_l", label: "Apéndice L (Variación IE)" },
+                      { id: "ap_m", label: "Apéndice M (Nivel MCER)" },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setVistaApendiceModal(tab.id)}
+                        style={{
+                          background: vistaApendiceModal === tab.id ? "#7A1A33" : "#FFFFFF",
+                          color: vistaApendiceModal === tab.id ? "#FFFFFF" : "#4A1525",
+                          border: "1px solid #D1D5DB",
+                          borderRadius: "0.5rem",
+                          padding: "0.38rem 0.75rem",
+                          fontSize: "0.75rem",
+                          fontWeight: "700",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Renderizado de Apéndices F, I, J, K, L, M cuando se selecciona su pestaña */}
+                  {vistaApendiceModal !== "consolidado" && (datosAvance?.apendices_piloto || data.apendicesPiloto) && (() => {
+                    const ap = datosAvance?.apendices_piloto || data.apendicesPiloto;
+                    if (vistaApendiceModal === "ap_f" && ap.apendice_f) {
+                      return (
+                        <div style={{ background: "#FFFFFF", border: "1px solid #EAE2E5", borderRadius: "1rem", overflow: "hidden" }}>
+                          <div style={{ padding: "0.85rem 1.25rem", background: "#FAF5F7", borderBottom: "1px solid #EAE2E5", fontWeight: "800", fontSize: "0.84rem", color: "#7A1A33" }}>
+                            {ap.apendice_f.titulo}
+                          </div>
+                          <div style={{ overflowX: "auto" }}>
+                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+                              <thead>
+                                <tr style={{ background: "#7A1A33", color: "#FFFFFF", textAlign: "left" }}>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Código</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Estudiante</th>
+                                  <th style={{ padding: "0.6rem 0.85rem", textAlign: "center" }}>Banda de Redacción (1-9)</th>
+                                  <th style={{ padding: "0.6rem 0.85rem", textAlign: "center" }}>Nivel de Error Observado</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Observación del Docente</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {ap.apendice_f.filas.map((r, i) => (
+                                  <tr key={r.codigo} style={{ borderBottom: "1px solid #F3F4F6", background: i % 2 === 0 ? "#FFF" : "#FAF9FA" }}>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800", color: "#7A1A33" }}>{r.codigo}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "700" }}>{r.estudiante}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", textAlign: "center", fontWeight: "800" }}>{r.banda_redaccion}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", textAlign: "center" }}>{r.nivel_error_observado}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", color: "#4B5563" }}>{r.observacion_docente}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (vistaApendiceModal === "ap_i" && ap.apendice_i) {
+                      const tot = ap.apendice_i.totales || {};
+                      return (
+                        <div style={{ background: "#FFFFFF", border: "1px solid #EAE2E5", borderRadius: "1rem", overflow: "hidden" }}>
+                          <div style={{ padding: "0.85rem 1.25rem", background: "#FAF5F7", borderBottom: "1px solid #EAE2E5", fontWeight: "800", fontSize: "0.84rem", color: "#7A1A33" }}>
+                            {ap.apendice_i.titulo}
+                          </div>
+                          <div style={{ overflowX: "auto" }}>
+                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+                              <thead>
+                                <tr style={{ background: "#7A1A33", color: "#FFFFFF", textAlign: "center" }}>
+                                  <th style={{ padding: "0.6rem 0.85rem", textAlign: "left" }}>Estudiante</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Ensayos Pre</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Borradores Pre</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Ensayos Post</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Borradores Post</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Borradores por Ensayo (Post)</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {ap.apendice_i.filas.map((r, i) => (
+                                  <tr key={r.codigo} style={{ borderBottom: "1px solid #F3F4F6", background: i % 2 === 0 ? "#FFF" : "#FAF9FA", textAlign: "center" }}>
+                                    <td style={{ padding: "0.55rem 0.85rem", textAlign: "left", fontWeight: "700" }}>{r.codigo} · {r.estudiante}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{r.ensayos_pre}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{r.borradores_pre}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "700" }}>{r.ensayos_post}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "700" }}>{r.borradores_post}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800", color: "#7A1A33" }}>{Number(r.borradores_por_ensayo_post).toFixed(1)}</td>
+                                  </tr>
+                                ))}
+                                <tr style={{ background: "#FDF2F4", fontWeight: "800", textAlign: "center", borderTop: "2px solid #7A1A33" }}>
+                                  <td style={{ padding: "0.65rem 0.85rem", textAlign: "left" }}>Total (promedio)</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{tot.ensayos_pre}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{tot.borradores_pre}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{tot.ensayos_post}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{tot.borradores_post}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem", color: "#7A1A33" }}>{Number(tot.borradores_por_ensayo_post || 2.4).toFixed(1)}</td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    }
+                    if ((vistaApendiceModal === "ap_j" || vistaApendiceModal === "ap_k")) {
+                      const bloque = vistaApendiceModal === "ap_j" ? ap.apendice_j : ap.apendice_k;
+                      const prom = bloque?.promedio || {};
+                      return (
+                        <div style={{ background: "#FFFFFF", border: "1px solid #EAE2E5", borderRadius: "1rem", overflow: "hidden" }}>
+                          <div style={{ padding: "0.85rem 1.25rem", background: "#FAF5F7", borderBottom: "1px solid #EAE2E5", fontWeight: "800", fontSize: "0.84rem", color: "#7A1A33" }}>
+                            {bloque?.titulo}
+                          </div>
+                          <div style={{ overflowX: "auto" }}>
+                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+                              <thead>
+                                <tr style={{ background: "#7A1A33", color: "#FFFFFF", textAlign: "center" }}>
+                                  <th style={{ padding: "0.6rem 0.85rem", textAlign: "left" }}>Estudiante</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Palabras</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Err. Gramaticales</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Err. Léxicos</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Coherencia</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Cohesión</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>IE</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Nivel de Referencia</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {(bloque?.filas || []).map((r, i) => (
+                                  <tr key={r.codigo} style={{ borderBottom: "1px solid #F3F4F6", background: i % 2 === 0 ? "#FFF" : "#FAF9FA", textAlign: "center" }}>
+                                    <td style={{ padding: "0.55rem 0.85rem", textAlign: "left", fontWeight: "700" }}>{r.codigo} · {r.estudiante}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{r.palabras}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{r.errores_gramaticales}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{r.errores_lexicos}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "700" }}>{Number(r.coherencia).toFixed(1)}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "700" }}>{Number(r.cohesion).toFixed(1)}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800", color: "#7A1A33" }}>{Number(r.ie).toFixed(2)}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800" }}>{r.nivel_referencia}</td>
+                                  </tr>
+                                ))}
+                                <tr style={{ background: "#FDF2F4", fontWeight: "800", textAlign: "center", borderTop: "2px solid #7A1A33" }}>
+                                  <td style={{ padding: "0.65rem 0.85rem", textAlign: "left" }}>Promedio</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{prom.palabras}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{Number(prom.errores_gramaticales).toFixed(1)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{Number(prom.errores_lexicos).toFixed(1)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{Number(prom.coherencia).toFixed(1)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{Number(prom.cohesion).toFixed(1)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem", color: "#7A1A33" }}>{Number(prom.ie).toFixed(2)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>—</td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (vistaApendiceModal === "ap_l" && ap.apendice_l) {
+                      const prom = ap.apendice_l.promedio || {};
+                      return (
+                        <div style={{ background: "#FFFFFF", border: "1px solid #EAE2E5", borderRadius: "1rem", overflow: "hidden" }}>
+                          <div style={{ padding: "0.85rem 1.25rem", background: "#FAF5F7", borderBottom: "1px solid #EAE2E5", fontWeight: "800", fontSize: "0.84rem", color: "#7A1A33" }}>
+                            {ap.apendice_l.titulo}
+                          </div>
+                          <div style={{ overflowX: "auto" }}>
+                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+                              <thead>
+                                <tr style={{ background: "#7A1A33", color: "#FFFFFF", textAlign: "center" }}>
+                                  <th style={{ padding: "0.6rem 0.85rem", textAlign: "left" }}>Estudiante</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>IE Pre</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>IE Post</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Diferencia</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>¿Mejora?</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {ap.apendice_l.filas.map((r, i) => (
+                                  <tr key={r.codigo} style={{ borderBottom: "1px solid #F3F4F6", background: i % 2 === 0 ? "#FFF" : "#FAF9FA", textAlign: "center" }}>
+                                    <td style={{ padding: "0.55rem 0.85rem", textAlign: "left", fontWeight: "700" }}>{r.codigo} · {r.estudiante}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{Number(r.ie_pre).toFixed(2)}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "700" }}>{Number(r.ie_post).toFixed(2)}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800", color: r.diferencia < 0 ? "#065F46" : "#991B1B" }}>
+                                      {r.diferencia > 0 ? `+${Number(r.diferencia).toFixed(3)}` : Number(r.diferencia).toFixed(3)}
+                                    </td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800", color: r.mejora === "Sí" ? "#065F46" : "#991B1B" }}>{r.mejora}</td>
+                                  </tr>
+                                ))}
+                                <tr style={{ background: "#FDF2F4", fontWeight: "800", textAlign: "center", borderTop: "2px solid #7A1A33" }}>
+                                  <td style={{ padding: "0.65rem 0.85rem", textAlign: "left" }}>Promedio</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{Number(prom.ie_pre).toFixed(2)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem" }}>{Number(prom.ie_post).toFixed(2)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem", color: "#065F46" }}>{Number(prom.diferencia).toFixed(3)}</td>
+                                  <td style={{ padding: "0.65rem 0.85rem", color: "#065F46" }}>{prom.mejora}</td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    }
+                    if (vistaApendiceModal === "ap_m" && ap.apendice_m) {
+                      return (
+                        <div style={{ background: "#FFFFFF", border: "1px solid #EAE2E5", borderRadius: "1rem", overflow: "hidden" }}>
+                          <div style={{ padding: "0.85rem 1.25rem", background: "#FAF5F7", borderBottom: "1px solid #EAE2E5", fontWeight: "800", fontSize: "0.84rem", color: "#7A1A33" }}>
+                            {ap.apendice_m.titulo}
+                          </div>
+                          <div style={{ overflowX: "auto" }}>
+                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
+                              <thead>
+                                <tr style={{ background: "#7A1A33", color: "#FFFFFF", textAlign: "center" }}>
+                                  <th style={{ padding: "0.6rem 0.85rem", textAlign: "left" }}>Estudiante</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Promedio Coherencia-Cohesión Pre</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Nivel Pre</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Promedio Coherencia-Cohesión Post</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Nivel Post</th>
+                                  <th style={{ padding: "0.6rem 0.85rem" }}>Cambio</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {ap.apendice_m.filas.map((r, i) => (
+                                  <tr key={r.codigo} style={{ borderBottom: "1px solid #F3F4F6", background: i % 2 === 0 ? "#FFF" : "#FAF9FA", textAlign: "center" }}>
+                                    <td style={{ padding: "0.55rem 0.85rem", textAlign: "left", fontWeight: "700" }}>{r.codigo} · {r.estudiante}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{Number(r.promedio_cc_pre).toFixed(2)}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "700" }}>{r.nivel_pre}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem" }}>{Number(r.promedio_cc_post).toFixed(2)}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800", color: "#7A1A33" }}>{r.nivel_post}</td>
+                                    <td style={{ padding: "0.55rem 0.85rem", fontWeight: "800", color: r.cambio === "Sube" ? "#065F46" : r.cambio === "Baja" ? "#991B1B" : "#1E40AF" }}>{r.cambio}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
+
                   {/* Tabla Detallada de Estudiantes por Columnas */}
+                  {vistaApendiceModal === "consolidado" && (
                   <div
                     style={{
                       background: "#FFFFFF",
@@ -1558,7 +1957,7 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
                                         fontSize: "0.72rem",
                                       }}
                                     >
-                                      {deltaNum > 0 ? `+${deltaNum.toFixed(2)}` : deltaNum.toFixed(2)}
+                                      {deltaNum > 0 ? `+${deltaNum.toFixed(3)}` : deltaNum.toFixed(3)}
                                     </span>
                                   </td>
                                   <td style={{ padding: "0.65rem 0.75rem", textAlign: "center" }}>
@@ -1609,6 +2008,7 @@ export default function DashboardDocenteAnalitico({ grupos = [], onSelectParalel
                       </table>
                     </div>
                   </div>
+                  )}
                 </>
               )}
             </div>

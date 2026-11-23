@@ -142,6 +142,7 @@ class Ensayo(models.Model):
         limit_choices_to={"rol__nombre": "ESTUDIANTE"}
     )
     texto = models.TextField()
+    version_intento = models.IntegerField(default=1, null=True, blank=True, db_column="version_intento")
     fuente = models.CharField(max_length=20, choices=FUENTE_CHOICES, default="TEXTO_DIRECTO")
     archivo_pdf = models.FileField(upload_to="ensayos_pdf/", null=True, blank=True)
     total_palabras = models.PositiveIntegerField(default=0)
@@ -163,10 +164,11 @@ class Ensayo(models.Model):
         verbose_name_plural = "Ensayos"
 
     def save(self, *args, **kwargs):
-        if self.texto:
-            self.total_palabras = len(self.texto.strip().split())
-        else:
-            self.total_palabras = 0
+        if not self.total_palabras:
+            if self.texto:
+                self.total_palabras = len(self.texto.strip().split())
+            else:
+                self.total_palabras = 0
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -243,12 +245,12 @@ class Evaluacion(models.Model):
     total_errores = models.IntegerField(null=True, blank=True)
     errores_gramaticales = models.IntegerField()
     errores_lexicos = models.IntegerField()
-    banda_coherencia = models.IntegerField()
-    banda_cohesion = models.IntegerField()
-    banda_coherencia_raw = models.IntegerField(null=True, blank=True)
-    banda_cohesion_raw = models.IntegerField(null=True, blank=True)
-    banda_coherencia_ajustada = models.IntegerField(null=True, blank=True)
-    banda_cohesion_ajustada = models.IntegerField(null=True, blank=True)
+    banda_coherencia = models.FloatField()
+    banda_cohesion = models.FloatField()
+    banda_coherencia_raw = models.FloatField(null=True, blank=True)
+    banda_cohesion_raw = models.FloatField(null=True, blank=True)
+    banda_coherencia_ajustada = models.FloatField(null=True, blank=True)
+    banda_cohesion_ajustada = models.FloatField(null=True, blank=True)
     e_g = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
     e_l = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)
     e_ch = models.DecimalField(max_digits=6, decimal_places=4, null=True, blank=True)

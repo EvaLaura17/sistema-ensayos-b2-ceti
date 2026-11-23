@@ -85,6 +85,7 @@ class EnsayoSerializer(serializers.ModelSerializer):
     estudiante_nombre = serializers.SerializerMethodField()
     estudiante_email = serializers.SerializerMethodField()
     estudiante_ci = serializers.SerializerMethodField()
+    estudiante_codigo = serializers.SerializerMethodField()
     evaluacion = serializers.SerializerMethodField()
 
     class Meta:
@@ -99,7 +100,9 @@ class EnsayoSerializer(serializers.ModelSerializer):
             "estudiante_nombre",
             "estudiante_email",
             "estudiante_ci",
+            "estudiante_codigo",
             "texto",
+            "version_intento",
             "fuente",
             "archivo_pdf",
             "total_palabras",
@@ -114,6 +117,7 @@ class EnsayoSerializer(serializers.ModelSerializer):
             "estudiante_nombre",
             "estudiante_email",
             "estudiante_ci",
+            "estudiante_codigo",
             "consigna_titulo",
             "paralelo_id",
             "paralelo_nombre",
@@ -221,6 +225,11 @@ class EnsayoSerializer(serializers.ModelSerializer):
     def get_estudiante_ci(self, obj):
         return str(obj.estudiante.ci) if (obj.estudiante and obj.estudiante.ci is not None) else None
 
+    def get_estudiante_codigo(self, obj):
+        if obj.estudiante and hasattr(obj.estudiante, "codigo_anonimo") and obj.estudiante.codigo_anonimo:
+            return obj.estudiante.codigo_anonimo.codigo
+        return None
+
     def get_evaluacion(self, obj):
         if hasattr(obj, 'evaluacion') and obj.evaluacion:
             ev = obj.evaluacion
@@ -238,9 +247,10 @@ class EnsayoSerializer(serializers.ModelSerializer):
 
             return {
                 "id": str(ev.id),
-                "indice_error": float(ev.indice_error),
-                "banda_cohesion": ev.banda_cohesion,
-                "banda_coherencia": ev.banda_coherencia,
+                "indice_error": round(float(ev.indice_error), 2),
+                "indice_error_exacto": float(ev.indice_error),
+                "banda_cohesion": float(ev.banda_cohesion),
+                "banda_coherencia": float(ev.banda_coherencia),
                 "errores_gramaticales": ev.errores_gramaticales,
                 "errores_lexicos": ev.errores_lexicos,
                 "retroalimentacion_general": ev.retroalimentacion_general,
